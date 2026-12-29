@@ -1,0 +1,7 @@
+/* The database page and code for a table, on top of find.css. */
+.dbpage .phead { gap: 8px; } .dbpage .crow { height: 26px; } .dbc.live .name { font-weight: 400; }
+.dbpage .dbsql .cm-lineNumbers .cm-gutterElement { min-width: 59px; }
+.dbpage .grid { font: 13px/33px var(--ui); } .dbpage .ghead { line-height: 29px; font-weight: 500; color: var(--soft); } .dbpage .gline { height: 34px; border-bottom: 1px solid var(--line); }
+.dbpage .ghead > span, .dbpage .gline > span { min-width: 0; padding: 0 14px; } .dbpage .gline .num { text-align: left; font-variant-numeric: tabular-nums; }
+
+.gpane .csays { border: 0; border-top: 1px solid var(--line); } .gcols td:first-child { font: inherit; } .gform .check input { margin: 0; }

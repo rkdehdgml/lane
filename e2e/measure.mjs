@@ -1,0 +1,29 @@
+// node e2e/measure.mjs <lane.exe>: jumps about in one Java file (no Java server) and tells heights of lines and what the editor says about measuring.
+import { start } from './drive.mjs'
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'
+const sleep = ms => new Promise(r => setTimeout(r, ms)), top = fs.mkdtempSync(path.join(os.tmpdir(), 'lane-ws-')), root = path.join(top, 'board'); fs.mkdirSync(root)
+process.env.LANE_DATA = path.join(top, 'data'); process.env.LANE_RUNTIME = path.join(top, 'none')
+const src = path.resolve(import.meta.dirname, '../../project/any4/board/src/main/java/egovframework/let/cop/bbs'); for (const f of ['service/BoardMaster.java', 'web/EgovBBSManageController.java']) fs.copyFileSync(path.join(src, f), path.join(root, path.basename(f)))
+const a = await start(process.argv[2], root)
+try {
+  await a.until(() => document.querySelectorAll('.tree .row').length > 2)
+  await a.js(() => { const w = console.warn; globalThis.info_ = []; console.warn = (...x) => { const c = document.querySelector('.paper .cm-content'), v = (c?.cmTile ?? c?.cmView)?.view ?? (c?.cmTile ?? c?.cmView)?.root?.view; info_.push(x.join(' ') + ' :: ' + (v ? JSON.stringify({ req: v.measureRequests.map(r => String(r.read).slice(0, 160)), h: v.viewState.heightMap.height, vp: v.viewState.viewport, top: v.viewState.scrollTop, target: !!v.viewState.scrollTarget, doc: v.state.doc.lines, box: [v.dom.clientWidth, v.dom.clientHeight] }) : 'no view ' + Object.keys(c ?? {}))); w(...x) } })
+  for (const f of ['EgovBBSManageController.java', 'BoardMaster.java']) {
+    await a.press('.tree .row', f); await a.key('Enter'); await a.until(f => document.querySelector('.tab.on')?.textContent.includes(f), f); await a.until(() => document.querySelectorAll('.cm-line').length > 5); await sleep(500); console.log(f, 'opened, warnings', a.problems.length, (await a.js(() => info_.splice(0))).join('\n'))
+    console.log(f, 'heights:', JSON.stringify(await a.js(() => { const m = {}; for (const e of document.querySelectorAll('.paper .cm-line')) { const h = e.getBoundingClientRect().height.toFixed(2) + (/[가-힣]/.test(e.textContent) ? ' ko' : ''); m[h] = (m[h] ?? 0) + 1 } return m })))
+    for (const n of [50, 700, 3, 190, 131, 400, 50, 9999, 1, 180]) { const b = a.problems.length; await a.key('Control+KeyL'); await a.until(() => document.activeElement?.tagName === 'INPUT'); await a.type(String(n)); await a.key('Enter'); await sleep(350); if (a.problems.length > b) console.log('  jump to', n, ':', a.problems.slice(b).join(' | ')) }
+  }
+  const said = async what => { await sleep(250); const l = (await a.js(() => info_.splice(0))).filter(t => /Measure|Viewport/.test(t)); if (l.length) console.log('  AFTER', what, l.join('\n')) }
+  const line = async n => { await a.key('Control+KeyL'); await a.until(() => document.activeElement?.tagName === 'INPUT'); await a.type(String(n)); await a.key('Enter') }
+  await a.js(() => { const c = document.querySelector('.paper .cm-content'), v = (c.cmTile ?? c.cmView).view ?? (c.cmTile ?? c.cmView).root.view, P = Object.getPrototypeOf(v.viewState), m = P.measure; globalThis.calls_ = []; P.measure = function (...x) { const r = m.apply(this, x), d = this.view.scrollDOM; calls_.push([r, Math.round(d.scrollTop * 100) / 100, this.scrollOffset, this.viewport.from + '-' + this.viewport.to, this.heightMap.height, d.scrollHeight, d.clientWidth, this.contentDOMWidth, this.heightOracle.lineHeight, this.heightOracle.charWidth, !!this.scrollTarget].join(' ')); if (calls_.length > 16) calls_.shift(); return r }; const D = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop'); Object.defineProperty(Element.prototype, 'scrollTop', { get: D.get, set(n) { const b = D.get.call(this); D.set.call(this, n); if (this.classList.contains('cm-scroller')) calls_.push(`set scrollTop ${b} -> ${n}, is ${D.get.call(this)}, ${new Error().stack.split("\\n").slice(2, 7).map(l => l.trim().replace(/^at |http.*assets./g, "")).join(" < ")}`) } }); const V = Object.getPrototypeOf(v), ss = V.setState; V.setState = function (x) { const r = ss.call(this, x); calls_.push(`setState lines ${x.doc.lines} top ${this.scrollDOM.scrollTop}`); return r }; const w = console.warn; console.warn = (...x) => { if (/Measure/.test(x[0])) info_.push('Measure calls\n    ' + calls_.join('\n    ')); w(...x) } })
+  await a.key('Alt+Digit6'); await said('panel')
+  for (const n of [50, 131, 700, 9999]) for (const f of ['EgovBBSManageController.java', 'BoardMaster.java']) for (const wait of [0, 200]) {
+    await a.press('.tab', f); await a.key('Control+KeyW'); await a.press('.tree .row', f); await a.key('Enter'); await a.until(f => document.querySelector('.tab.on')?.textContent.includes(f), f); await sleep(wait); await line(n); await said(`${f} opened, ${wait} ms, line ${n}`); await a.key('End'); for (let i = 0; i < 8; i++) await a.key('ArrowLeft'); await said('arrows')
+  }
+  // A file opened after another one was scrolled starts at its top.
+  await a.press('.tab', 'BoardMaster'); await a.key('Control+KeyW'); await line(700); await sleep(300); const far = await a.js(() => document.querySelector('.paper .cm-scroller').scrollTop)
+  await a.press('.tree .row', 'BoardMaster.java'); await a.key('Enter'); await a.until(() => document.querySelector('.tab.on')?.textContent.includes('BoardMaster')); await sleep(500); const top = await a.js(() => document.querySelector('.paper .cm-scroller').scrollTop)
+  console.log(far > 1000 && top === 0 ? 'ok  ' : (process.exitCode = 1, 'FAIL'), 'a new file starts at its top', far, top)
+  const n = a.problems.filter(p => /Measure|Viewport/.test(p)).length; console.log(n ? 'FAIL' : 'ok  ', 'no trouble measuring', n); if (n) process.exitCode = 1
+} finally { await a.end(); await sleep(400); fs.rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }) }
+process.exit()

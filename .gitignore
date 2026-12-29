@@ -1,0 +1,16 @@
+target/
+node_modules/
+dist/
+app/gen/
+javaparts/out/
+javaparts/out-run/
+# Programs of others that Lane ships with. Their versions and sources stand in runtime/LICENSES.txt.
+runtime/*
+!runtime/LICENSES.txt
+!runtime/lane-parts.jar
+!runtime/lane-run.jar
+# Pictures of tests, and the drawings that the screens were made from.
+results/
+mockup/
+*.log
+.env*

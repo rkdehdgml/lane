@@ -1,0 +1,9 @@
+Lane이 함께 담아 쓰는 프로그램과 라이선스 (Programs shipped with Lane and their licenses)
+
+jre/            OpenJDK 25 (Eclipse JustJ build)      GPL-2.0 with Classpath Exception, see jre/legal
+jdtls/          Eclipse JDT Language Server 1.64.0     EPL-2.0   https://github.com/eclipse-jdtls/eclipse.jdt.ls
+java-debug.jar  Debug Server for Java 0.53.1           EPL-1.0   https://github.com/microsoft/java-debug
+lombok.jar      Project Lombok 1.18.48                 MIT       https://github.com/projectlombok/lombok
+lane-parts.jar  Lane
+
+화면은 Tauri, CodeMirror, xterm.js(모두 MIT 또는 Apache-2.0)로 만들었습니다.

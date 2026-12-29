@@ -1,0 +1,16 @@
+[workspace]
+members = ["core", "app"]
+resolver = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+# Same as release for trying things out, without the slow last optimisation.
+[profile.quick]
+inherits = "release"
+lto = false
+codegen-units = 16
