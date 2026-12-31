@@ -7,21 +7,21 @@ export type Tool = typeof kindsOfTool[number]
 /** Commands a person wrote down for a tool Lane does not know itself. Kept on this PC only, never read from the project. */
 export interface Lines { status: string; diff: string; pull: string; commit: string }
 export interface ProjectSaved { /** absent: not chosen by a person */ tool?: Tool; lines?: Lines; /** files with changes that stay out of commits */ out: string[]; /** a commit message that was begun */ message?: string }
-export interface VcsSaved { /** find .git and .svn without being told */ auto: boolean; projects: Record<string, ProjectSaved> }
+export interface VcsSaved { /** find .git and .svn without being told */ auto: boolean; /** changes in one list by what happens to them, instead of the tree of folders */ list?: boolean; projects: Record<string, ProjectSaved> }
 
 /** Whatever was kept, with everything taken out that does not fit. */
 export function readVcs(x: unknown): VcsSaved {
-  const o = (x && typeof x === 'object' ? x : {}) as { auto?: unknown; projects?: unknown }, projects: Record<string, ProjectSaved> = {}
+  const o = (x && typeof x === 'object' ? x : {}) as { auto?: unknown; list?: unknown; projects?: unknown }, projects: Record<string, ProjectSaved> = {}
   if (o.projects && typeof o.projects === 'object') for (const [k, v] of Object.entries(o.projects as Record<string, Partial<ProjectSaved> | null>).slice(-100)) {
     if (!v || typeof v !== 'object') continue
-    const p: ProjectSaved = { out: Array.isArray(v.out) ? v.out.filter(f => typeof f === 'string').slice(0, 500) : [] }
+    const p: ProjectSaved = { out: Array.isArray(v.out) ? v.out.filter(f => typeof f === 'string') : [] }
     if (kindsOfTool.includes(v.tool as Tool)) p.tool = v.tool
     if (typeof v.message === 'string' && v.message) p.message = v.message.slice(0, 50_000)
     const l = v.lines
     if (l && [l.status, l.diff, l.pull, l.commit].every(s => typeof s === 'string')) p.lines = { status: l.status, diff: l.diff, pull: l.pull, commit: l.commit }
     projects[k] = p
   }
-  return { auto: o.auto !== false, projects }
+  return { auto: o.auto !== false, ...o.list === true && { list: true }, projects }
 }
 
 /** What the screen shows: hg, p4, cvs and any other tool all work through commands. */
@@ -55,6 +55,7 @@ export class Model {
   mark(path: string) { return this.marks.get(key(path)) ?? '' }
   project(root: string): ProjectSaved { return this.saved.projects[key(root)] ?? { out: [] } }
   keep(root: string, more: Partial<ProjectSaved>) { this.saved = { ...this.saved, projects: { ...this.saved.projects, [key(root)]: { ...this.project(root), ...more } } }; this.need.save(this.saved) }
+  setList(list: boolean) { this.saved = { ...this.saved, list }; this.need.save(this.saved) }
   setAuto(auto: boolean) { this.saved = { ...this.saved, auto }; this.need.save(this.saved) }
 
   /** Asks anew. An answer that was overtaken by a newer question is given back, but not kept. */

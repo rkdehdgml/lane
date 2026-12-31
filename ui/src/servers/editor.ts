@@ -93,21 +93,31 @@ export class ServerPage implements Page {
         ...s.modules.length ? [] : [h('tr', null, h('td', { colspan: 4, class: 'side' }, '올린 모듈이 없습니다. Add Web Module…에서 고르세요.'))])),
     h('div', { class: 'sv-steps' }, button('Add Web Module…', () => this.need.addRemove(s)), button('Add External Web Module…', () => this.external()), button('Edit…', () => this.edit(this.on!), none), button('Remove', () => { const gone = this.on; this.on = null; this.set({ modules: s.modules.filter(m => m !== gone) }); this.draw() }, none)))]
   }
-  private async external() {
-    const at = await this.need.pickFolder(), c = this.need.control, s = this.server
-    if (!at) return
-    const m = c.module(await c.need.server.module(at), s, true)
-    if (s.modules.some(o => o.webapp.toLowerCase() === m.webapp.toLowerCase())) throw new Error('이미 올린 모듈입니다.')
-    this.form('Add External Web Module', m, true)
-  }
+  /** As in Eclipse: any folder, named or looked for in the window itself. */
+  private external() { this.form('Add External Web Module', { name: '', dir: '', webapp: '', java: false, path: '', reload: this.server.reload, external: true }, true) }
   private edit(m: Module) { this.form('Edit Web Module', m, false) }
   private form(title: string, m: Module, fresh: boolean) {
-    const s = this.server, now = { path: m.path, reload: m.reload }
-    const wrong = () => { const p = '/' + now.path.replace(/^\/+|\/+$/g, ''); return !/^\/[\p{L}\p{N}\-_.~]*$/u.test(p) || p.startsWith('/.') ? '경로에는 글자, 숫자, - _ . 만 쓸 수 있습니다.' : s.modules.some(o => o !== m && o.path.toLowerCase() === p.toLowerCase()) ? '다른 모듈이 쓰는 경로입니다.' : '' }
-    const why = h('div', { class: 'red', role: 'alert' })
-    const save = () => { const path = '/' + now.path.replace(/^\/+|\/+$/g, ''), next = { ...m, path, reload: now.reload }; f.close(); this.set({ modules: fresh ? [...s.modules, next] : s.modules.map(o => o === m ? next : o) }); this.on = next; this.draw() }
-    const f = openFrame({ title, note: m.webapp, width: 560, height: 330, leave: () => f.close(), fail: e => this.need.fail(e),
-      body: h('div', { class: 'sv-body' }, field('Document base:', m.webapp, () => undefined, { off: '폴더는 모듈을 다시 넣어 바꿉니다.' }), field('Path:', m.path, v => { now.path = v; why.textContent = wrong(); f.draw() }, { live: true, hint: '/' }), tick('Auto reloading enabled', m.reload, v => { now.reload = v }), why),
-      buttons: [{ text: 'OK', main: true, off: wrong, run: save }, { text: 'Cancel', run: () => f.close() }] })
+    const s = this.server, c = this.need.control, now = { base: m.webapp, path: m.path, reload: m.reload, own: !fresh }
+    const pathOf = () => '/' + now.path.replace(/^\/+|\/+$/g, '')
+    const wrong = () => { const p = pathOf(); return !/^\/[\p{L}\p{N}\-_.~]*$/u.test(p) || p.startsWith('/.') ? '경로에는 글자, 숫자, - _ . 만 쓸 수 있습니다.' : s.modules.some(o => o !== m && o.path.toLowerCase() === p.toLowerCase()) ? `다른 모듈이 쓰는 경로입니다: ${p}` : '' }
+    const why = h('div', { class: 'red', role: 'alert' }), off = () => !now.base ? 'Document base 폴더를 고르세요.' : wrong()
+    const show = () => { why.textContent = now.base ? wrong() : ''; f.draw() }
+    const save = async () => {
+      let next: Module = { ...m, path: pathOf(), reload: now.reload }
+      if (m.external && now.base !== m.webapp) {
+        const at = await c.need.server.module(now.base)
+        if (s.modules.some(o => o !== m && o.webapp.toLowerCase() === at.webapp.toLowerCase())) throw new Error(`이미 올린 모듈입니다: ${at.webapp}`)
+        next = { ...next, ...at }
+      }
+      f.close(); this.set({ modules: fresh ? [...s.modules, next] : s.modules.map(o => o === m ? next : o) }); this.on = next; this.draw()
+    }
+    /** The path follows the name of the folder until somebody writes one. */
+    const setBase = (v: string) => { now.base = v.replace(/^"+|"+$/g, '').trim().replace(/(?<=[^:\\/])[\\/]+$/, ''); if (!now.own) { now.path = now.base ? c.module({ ...m, name: now.base.split(/[\\/]/).pop()! }, s).path : ''; path.value = now.path } show() }
+    const browse = h('button', { class: 'button', onclick: () => void (async () => { const at = await this.need.pickFolder(); if (at) { base.value = at; setBase(at) } })().catch(e => this.need.fail(e)) }, 'Browse…')
+    const baseRow = field('Document base:', m.webapp, setBase, m.external ? { live: true, hint: 'D:\\upload', after: browse } : { off: '프로젝트에서 정해지는 폴더입니다.' }), base = baseRow.querySelector('input')!
+    const pathRow = field('Path:', m.path, v => { now.path = v; now.own = true; show() }, { live: true, hint: '/' }), path = pathRow.querySelector('input')!
+    const f = openFrame({ title, note: fresh ? 'Document base 폴더를 복사하지 않고 그 자리에서 서비스합니다.' : m.name, width: 640, height: 350, leave: () => f.close(), fail: e => this.need.fail(e),
+      body: h('div', { class: 'sv-body' }, baseRow, m.external ? null : h('div', { class: 'side sv-wrap' }, '프로젝트 모듈의 폴더는 이클립스처럼 프로젝트가 정합니다. 다른 폴더는 Add External Web Module…로 추가하세요.'), pathRow, tick('Auto reloading enabled', m.reload, v => { now.reload = v }), why),
+      buttons: [{ text: 'OK', main: true, off, run: save }, { text: 'Cancel', run: () => f.close() }] })
   }
 }

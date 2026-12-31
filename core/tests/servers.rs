@@ -43,13 +43,50 @@ fn shop() -> (TempDir, ServerPlan, u16) {
     put(&d.path().join("가 게/src/main/java/a/A.java"), "package a; class A {}");
     let found = modules(d.path());
     assert_eq!(found.iter().map(|m| (m.name.as_str(), m.java)).collect::<Vec<_>>(), [("admin", false), ("가 게", true)]);
-    let place = |m: &WebModule, path: &str| Placed { path: path.into(), webapp: m.webapp.clone(), classes: vec![format!("{}\\target\\classes", m.dir)], jars: vec![s(&jar)], reload: true };
+    let place = |m: &WebModule, path: &str| Placed { path: path.into(), webapp: m.webapp.clone(), classes: vec![format!("{}\\target\\classes", m.dir)], jars: vec![s(&jar)], reload: true, external: false };
     let plan = ServerPlan { id: "s1".into(), home: s(&home()), host: "localhost".into(), jdk: s(&jdk()), direct: true, modules: vec![place(&found[1], "/front"), place(&found[0], "/admin")], ..Default::default() };
     let port = port();
     config(d.path(), &plan, port).unwrap();
     (d, plan, port)
 }
 
+/// As Eclipse does it: any folder can be added, such as one for uploads, and it is served where it stands. Needs no real Tomcat.
+#[test]
+fn an_external_folder_is_served_where_it_stands() {
+    data();
+    let d = tempdir().unwrap();
+    let home = d.path().join("tomcat"); put(&home.join("bin/bootstrap.jar"), ""); put(&home.join("lib/catalina.jar"), ""); put(&home.join("RELEASE-NOTES"), "Apache Tomcat Version 8.5.95\n");
+    put(&d.path().join("shop/src/main/webapp/WEB-INF/web.xml"), "<web-app/>"); put(&d.path().join("shop/upload/a.txt"), "a");
+    let up = module(&d.path().join("shop/upload")).unwrap();
+    assert_eq!((up.name.as_str(), up.webapp.as_str(), up.java), ("upload", s(&d.path().join("shop/upload")).as_str(), false));
+    assert!(module(&d.path().join("none")).unwrap_err().contains("폴더가 없습니다"));
+    // Only what has WEB-INF is offered as a project.
+    assert_eq!(modules(&d.path().join("shop")).len(), 1);
+    let web = module(&d.path().join("shop")).unwrap();
+    let mut plan = ServerPlan { id: "x1".into(), home: s(&home), host: "localhost".into(), modules: vec![Placed { path: "/".into(), webapp: web.webapp, ..Default::default() }, Placed { path: "/upload".into(), webapp: up.webapp.clone(), ..Default::default() }], ..Default::default() };
+    config(d.path(), &plan, port()).unwrap();
+    // Copied by an older Lane: that copy goes, the folder itself stays.
+    let r = publish(d.path(), &plan, false, false).unwrap(); let into = Path::new(&r.ready.base).join("wtpwebapps"); assert!(into.join("upload/a.txt").is_file());
+    plan.modules[1].external = true;
+    let r = publish(d.path(), &plan, false, false).unwrap();
+    assert!(!into.join("upload").exists() && into.join("ROOT/WEB-INF/web.xml").is_file() && d.path().join("shop/upload/a.txt").is_file());
+    let xml = fs::read_to_string(Path::new(&r.ready.base).join("conf/server.xml")).unwrap();
+    assert!(xml.contains(&format!("<Context path=\"/upload\" docBase=\"{}\"", up.webapp)), "{xml}");
+    // What people uploaded into the copy of an older Lane exists nowhere else, so it is put aside.
+    plan.modules[1].external = false; publish(d.path(), &plan, false, false).unwrap(); put(&into.join("upload/only.txt"), "mine");
+    plan.modules[1].external = true; let r = publish(d.path(), &plan, false, true).unwrap();
+    assert!(!into.join("upload").exists() && r.kept.len() == 1); assert_eq!(fs::read_to_string(Path::new(&r.kept[0]).join("only.txt")).unwrap(), "mine");
+    assert!(publish(d.path(), &plan, false, false).unwrap().kept.is_empty());
+    // A folder Lane itself fills and clears is never one of those, whatever the name is written like.
+    for f in ["ROOT", "root/WEB-INF"] {
+        plan.modules[1].webapp = s(&into.join(f)); let e = publish(d.path(), &plan, false, true).unwrap_err();
+        assert!(e.contains("Lane이 관리하는 폴더") && into.join("ROOT/WEB-INF/web.xml").is_file(), "{e}");
+    }
+    // Beside the projects of a Tomcat of one's own it may lie, but not in a copy.
+    plan.location = Location::Install; let mine = home.join("wtpwebapps/mine"); put(&mine.join("a.txt"), "a"); plan.modules[1].webapp = s(&mine); config(d.path(), &plan, port()).unwrap();
+    publish(d.path(), &plan, false, true).unwrap(); assert!(mine.join("a.txt").is_file());
+    plan.modules[1].webapp = s(&home.join("wtpwebapps/ROOT")); assert!(publish(d.path(), &plan, false, true).unwrap_err().contains("Lane이 관리하는 폴더") && home.join("wtpwebapps/ROOT/WEB-INF/web.xml").is_file());
+}
 #[test]
 fn a_java_older_than_the_project_is_told_before_the_start() {
     let (d, plan, _) = shop();

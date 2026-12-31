@@ -14,7 +14,7 @@ const DISK = 'one\n<<<<<<< HEAD\nMINE\n=======\nTHEIRS\n>>>>>>> develop\nend\n'
 const conflict = (more: Partial<Conflict> = {}): Conflict => ({ base: 'one\nend\n', ours: 'one\nMINE\nend\n', theirs: 'one\nTHEIRS\nend\n', disk: DISK, ourName: 'main', theirName: 'develop', note: '', ...more })
 
 function world(saved: Partial<VcsSaved> = {}) {
-  let kept: VcsSaved = { auto: true, projects: {}, ...saved }
+  let kept: VcsSaved = { auto: true, list: true, projects: {}, ...saved }
   const git: GitStatus = { top: A, branch: 'main', busy: '', changes: [change('src/A.java'), change('conf/db.xml'), change('new.txt', 'untracked')] }
   const svn: SvnStatus = { url: 'svn://example.invalid/r/trunk', path: 'trunk', revision: 7, changes: [change('Date.java'), change('Fresh.java', 'untracked')] }
   const sides: Sides = { old: 'a\nb\n', new: 'a\nc\n', note: '' }, log: Commit[] = [{ id: 'aaaaaaa1', short: 'aaaaaaa', author: 'kim', date: new Date().toISOString(), title: '첫 커밋', branch: 'main' } as Commit]
@@ -27,7 +27,7 @@ function world(saved: Partial<VcsSaved> = {}) {
     conflict: vi.fn(async (_r: string, p: string) => it.conflicts.get(p) ?? conflict()), resolve: vi.fn(async (_r: string, p: string) => { it.git.changes = it.git.changes.filter(c => c.path !== p) }), finishMerge: vi.fn(async () => { it.git.busy = '' }), abortMerge: vi.fn(async () => { it.git.busy = ''; it.git.changes = [] }),
   } satisfies GitHost
   const s = {
-    working: vi.fn(async (r: string) => r === B), status: vi.fn(async () => ({ ...it.svn, changes: [...it.svn.changes] })), incoming: vi.fn(async () => [change('Other.java')]), diff: vi.fn(async () => sides), update: vi.fn(async () => false), switch: vi.fn(async () => false), connect: vi.fn(async () => undefined), commit: vi.fn(async () => '8'),
+    working: vi.fn(async (r: string) => r === B), status: vi.fn(async () => ({ ...it.svn, changes: [...it.svn.changes] })), incoming: vi.fn(async () => [change('Other.java')]), incomingDiff: vi.fn(async () => sides), diff: vi.fn(async () => sides), update: vi.fn(async () => false), switch: vi.fn(async () => false), connect: vi.fn(async () => undefined), commit: vi.fn(async () => '8'),
     revert: vi.fn(async () => undefined), lock: vi.fn(async () => undefined), log: vi.fn(async (): Promise<Revision[]> => [{ revision: 7, author: 'lee', date: '2026-01-02T00:00:00Z', title: '고침', path: '/trunk', files: [change('/trunk/Date.java')] }]), fileDiff: vi.fn(async () => sides),
     conflict: vi.fn(async () => conflict({ ourName: '내 작업본', theirName: '저장소' })), resolve: vi.fn(async (_r: string, p: string) => { it.svn.changes = it.svn.changes.filter(c => c.path !== p) }), take: vi.fn(async () => undefined),
   }
@@ -51,7 +51,7 @@ const row = async (list: string, text: string, inner = '') => {
   const host = document.querySelector<HTMLElement>(list)!, rows = [...host.querySelector('.ll-rows')!.children], i = rows.findIndex(r => r.textContent!.includes(text)), high = list === '.vc-files' ? 46 : 34
   if (i < 0) throw Error(`no row "${text}" in ${rows.map(r => r.textContent).join(' | ')}`)
   const at = inner ? rows[i]!.querySelector(inner)! : rows[i]!
-  at.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientY: i * high + 5 })); await wait(30)
+  at.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientY: i * (rows[0]!.classList.contains('vc-node') ? 26 : high) + 5 })); await wait(30)
 }
 const group = (name: string) => { const out: string[] = []; let on = false; for (const r of document.querySelector('.vc-files .ll-rows')!.children) { if (r.classList.contains('vc-group')) on = r.textContent!.startsWith(name); else if (on) out.push(r.querySelector('.name')!.textContent!) } return out }
 const said = () => document.querySelector('.vc-info[role=status]')!.textContent!
@@ -134,8 +134,8 @@ describe('Git', () => {
   })
   it('asks before changes are thrown away', async () => {
     const { v, g } = world(); v.commands.changes(); await wait(60)
-    await click('[aria-label="커밋할 변경 메뉴"]'); await click('.pitem', '고른 파일 되돌리기'); await click('.dialog .button', '취소'); expect(g.restore).not.toHaveBeenCalled()
-    await click('[aria-label="커밋할 변경 메뉴"]'); await click('.pitem', '고른 파일 되돌리기'); await click('.dialog .button', '되돌리기'); expect(g.restore).toHaveBeenCalledWith(A, ['src/A.java', 'conf/db.xml'])
+    await click('[aria-label="Synchronize 메뉴"]'); await click('.pitem', '고른 파일 되돌리기'); await click('.dialog .button', '취소'); expect(g.restore).not.toHaveBeenCalled()
+    await click('[aria-label="Synchronize 메뉴"]'); await click('.pitem', '고른 파일 되돌리기'); await click('.dialog .button', '되돌리기'); expect(g.restore).toHaveBeenCalledWith(A, ['src/A.java', 'conf/db.xml'])
   })
   it('shows what a commit changed', async () => {
     const { v, g } = world(); v.commands.changes(); await wait(60)
@@ -162,7 +162,7 @@ describe('what must not get lost or slip in', () => {
   it('says what another repository inside is, and leaves it out', async () => {
     const { v, g, it: w } = world(); w.git.changes.push(change('inner/', 'untracked')); v.commands.changes(); await wait(60)
     find('.vc-file', '다른 Git 저장소'); expect(group('제외한 파일')).toContain('inner')
-    await click('[aria-label="커밋할 변경 메뉴"]'); await click('.pitem', '모두 커밋에 넣기'); expect(group('제외한 파일')).toEqual(['inner'])
+    await click('[aria-label="Synchronize 메뉴"]'); await click('.pitem', '모두 커밋에 넣기'); expect(group('제외한 파일')).toEqual(['inner'])
     await row('.vc-files', 'inner', '.tick'); await click('.dialog .button', '취소'); expect(group('제외한 파일')).toEqual(['inner'])
     await row('.vc-files', 'inner', '.tick'); await click('.dialog .button', '번호만 넣기'); expect(group('제외한 파일')).toEqual([]); expect(g.commit).not.toHaveBeenCalled()
   })
@@ -173,7 +173,7 @@ describe('what must not get lost or slip in', () => {
   it('knows the names Git refuses for a branch', async () => {
     for (const bad of ['a b', 'x..y', '-x', 'x.lock', 'x.lock/y', 'a//b', '/a', 'a/', '@', 'HEAD', 'x@{y', '.a', 'a/.b', 'a.', 'a\\b', 'a~1', 'main', 'MAIN', 'main/x', 'dev']) expect(wrongBranch(bad, ['main', 'dev/one']), bad).not.toBe('')
     for (const good of ['한글/기능-1', 'x@y', 'a.b', 'locked', 'dev/two']) expect(wrongBranch(good, ['main', 'dev/one']), good).toBe('')
-    const { v, g } = world(); v.commands.changes(); await wait(60); await click('[aria-label="커밋할 변경 메뉴"]'); await click('.pitem', '새 브랜치'); type('.dialog input', 'develop'); find('.dialog .wrong', '이미 있는'); await click('.dialog .button', '취소'); expect(g.createBranch).not.toHaveBeenCalled()
+    const { v, g } = world(); v.commands.changes(); await wait(60); await click('[aria-label="Synchronize 메뉴"]'); await click('.pitem', '새 브랜치'); type('.dialog input', 'develop'); find('.dialog .wrong', '이미 있는'); await click('.dialog .button', '취소'); expect(g.createBranch).not.toHaveBeenCalled()
   })
   it('offers a branch that was made outside', async () => {
     const { v, g } = world(); g.branches.mockResolvedValue([{ name: 'main', remote: false, current: true }]); v.commands.changes(); await wait(60); find('.vc-acts .button', '병합…')
@@ -328,7 +328,7 @@ describe('SVN', () => {
   it('has its own commands and none of Git, and asks the server only when told to', async () => {
     const { v, s } = world(); await v.open(B); await wait(60)
     expect(all('.vc-acts .button').map(e => e.textContent)).toEqual(['Update', 'Synchronize', 'Lock…', 'Switch…', 'Revert…', 'Commit'])
-    expect(find('.vc-tool-line', 'SVN').textContent).toBe('SVNtrunk, 리비전 7'); expect(all('.vc-sides span')[0]!.textContent).toBe('BASE 7'); expect(all('.vc-th')[0]!.textContent).toBe('리비전메시지경로작성자시점')
+    expect(find('.vc-tool-line', 'SVN').textContent).toBe('SVNtrunk, 리비전 7'); expect(all('.vc-sides span')[0]!.textContent).toBe('BASE 7'); expect(all('.vc-th')[0]!.textContent).toBe('RevisionDateChangesAuthorComment')
     expect(s.log).not.toHaveBeenCalled(); expect(s.incoming).not.toHaveBeenCalled()
     await row('.vc-below .vc-table', '여기를 누르면'); await row('.vc-below .vc-table', '고침'); expect(s.fileDiff).toHaveBeenCalledWith(B, 7, '/trunk/Date.java', '', 'modified')
     await click('.button', 'Synchronize'); expect(group('Update로 받을 파일')).toEqual(['Other.java'])
@@ -345,6 +345,73 @@ describe('SVN', () => {
   it('says why nothing works without the program', async () => {
     const { v, s } = world(); s.status.mockRejectedValue('이 PC에서 svn 명령줄 도구를 찾지 못했습니다.'); await v.open(B); await wait(60)
     expect(said()).toContain('찾지 못했습니다'); expect(v.of(B)!.name).toBe('SVN'); expect(all('.vc-acts .button')).toHaveLength(0)
+  })
+})
+
+describe('Synchronize and History as in Eclipse', () => {
+  const rows = () => [...document.querySelector('.vc-files .ll-rows')!.children].map(r => (r.querySelector('.vc-way')?.textContent ?? '') + r.querySelector('.name')!.textContent)
+  const menu = async (text: string, item: string) => { const host = document.querySelector('.vc-files .ll-rows')!, i = [...host.children].findIndex(r => r.querySelector('.name')!.textContent === text); host.children[i]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientY: i * 26 + 5 })); await wait(10); await click('.pitem', item) }
+  it('shows folders, and what goes out, comes in and was changed on both sides', async () => {
+    const { v, s, it: w, kept } = world({ list: false }); w.svn.changes = [change('src/main/java/A.java'), change('src/main/java/B.java', 'untracked'), change('web/x.jsp'), change('pom.xml')]
+    s.incoming.mockResolvedValue([change('src/main/java/A.java'), change('web/new.jsp', 'added')])
+    await v.open(B); await wait(60)
+    expect(rows()).toEqual(['util', 'src/main/java', '→A.java', '→B.java', 'web', '→x.jsp', '→pom.xml']); expect(s.incoming).not.toHaveBeenCalled()
+    await click('[aria-label^="Incoming Mode"]'); await wait(30); expect(rows()).toEqual(['util', 'src/main/java', '↔A.java', 'web', '←new.jsp'])
+    await click('[aria-label^="Conflicts Mode"]'); expect(rows()).toEqual(['util', 'src/main/java', '↔A.java']); await click('[aria-label^="Outgoing Mode"]'); expect(rows()).toHaveLength(7)
+    await click('[aria-label^="Incoming/Outgoing"]'); expect(rows()).toContain('←new.jsp'); expect(s.incoming).toHaveBeenCalledTimes(1)
+    await row('.vc-files', 'new.jsp'); expect(s.incomingDiff).toHaveBeenCalledWith(B, 'web/new.jsp', 'added'); expect(all('.vc-sides span').map(e => e.textContent)).toEqual(['내 작업본', '저장소 최신 (HEAD)'])
+    // A folder is taken into the commit, or left out, with all that is in it; what only the server has is never committed.
+    await row('.vc-files', 'util', '.tick'); type('.vc-foot textarea', 'm'); await row('.vc-files', 'web', '.tick'); await click('.button.main', 'Commit'); expect(s.commit).toHaveBeenCalledWith(B, ['src/main/java/A.java', 'src/main/java/B.java', 'pom.xml'], 'm')
+    await click('[aria-label="모두 접기"]'); expect(rows()).toEqual(['util', 'src/main/java', 'web', '→pom.xml']); await row('.vc-files', 'web', '.twist'); expect(rows()).toContain('→x.jsp')
+    await click('[aria-label="목록으로 보기"]'); expect(kept().list).toBe(true); find('.vc-group', '커밋할 파일')
+  })
+  it('shows the history of one file, and that file of each revision', async () => {
+    const { v, s, it: w } = world({ list: false }); w.svn.changes = [change('src/Date.java'), change('src/New.java', 'untracked')]
+    s.log.mockResolvedValue([{ revision: 7, author: 'lee', date: '2026-01-02T00:00:00Z', title: '고침', path: '/trunk', files: [change('/trunk/a.txt'), change('/trunk/src/Date.java')] }])
+    await v.open(B); await wait(60); await menu('Date.java', 'Show History'); expect(s.log).toHaveBeenLastCalledWith(B, 0, 100, 'src/Date.java'); expect(document.querySelector('.vc-of')!.textContent).toBe('src/Date.java')
+    await row('.vc-below .vc-table', '고침'); expect(s.fileDiff).toHaveBeenLastCalledWith(B, 7, '/trunk/src/Date.java', '', 'modified')
+    await click('.button', '프로젝트 전체 이력'); expect(s.log).toHaveBeenLastCalledWith(B, 0, 100, '')
+    await v.history(B, B + '\\src\\New.java'); expect(s.log).toHaveBeenCalledTimes(2); find('.vc-say', '아직 커밋하지 않은')
+    await v.history(B, B + '\\src'); expect(s.log).toHaveBeenLastCalledWith(B, 0, 100, 'src'); await v.history(B, B); expect(s.log).toHaveBeenLastCalledWith(B, 0, 100, '')
+  })
+  it('shows the history of a file in Git, and takes back one file only', async () => {
+    const { v, g } = world({ list: false }); await v.history(A, A + '\\src\\A.java'); await wait(30); expect(g.log).toHaveBeenLastCalledWith(A, 0, 100, 'src/A.java')
+    await menu('db.xml', 'Revert'); await click('.dialog .button', '되돌리기'); expect(g.restore).toHaveBeenCalledWith(A, ['conf/db.xml'])
+  })
+  it('keeps out all that was left out, however many', async () => {
+    const { v, s, it: w, kept } = world({ list: false }), many = Array.from({ length: 700 }, (_, i) => change(`src/F${i}.java`)); w.svn.changes = [...many, change('pom.xml')]
+    await v.open(B); await wait(60); await row('.vc-files', 'src', '.tick'); type('.vc-foot textarea', 'm'); await click('.button.main', 'Commit'); expect(s.commit).toHaveBeenCalledWith(B, ['pom.xml'], 'm')
+    expect(readVcs(kept()).projects[B.toLowerCase()]!.out).toHaveLength(700)
+  })
+  it('compares a file that was deleted here with the one of the server', async () => {
+    const { v, s, it: w } = world({ list: false }); w.svn.changes = [change('a.txt', 'deleted')]; await v.open(B); await wait(60)
+    await menu('a.txt', '저장소 최신과 비교'); expect(s.incomingDiff).toHaveBeenCalledWith(B, 'a.txt', 'modified')
+  })
+  it('gives a late answer only to the history that asked', async () => {
+    const { v, s, g, it: w } = world({ list: false }), slow = later<Revision[]>(); w.svn.changes = [change('New.java', 'untracked')]
+    await v.open(B); await wait(60); s.log.mockReturnValueOnce(slow.promise); void v.history(B, B + '\\Date.java'); await wait(30)
+    await v.history(B, B + '\\New.java'); slow.done([{ revision: 7, author: 'lee', date: '2026-01-02T00:00:00Z', title: '늦은 답', path: '/trunk', files: [] }]); await wait(30); find('.vc-say', '아직 커밋하지 않은')
+    // The files of a commit come after the history of another file was opened.
+    const files = later<Change[]>(); await v.history(A, A + '\\src\\A.java'); await wait(60); g.files.mockReturnValueOnce(files.promise); await row('.vc-below .vc-table', '첫 커밋'); await v.history(A, A + '\\conf\\db.xml'); g.fileDiff.mockClear()
+    files.done([change('src/A.java')]); await wait(30); expect(g.fileDiff).not.toHaveBeenCalled(); expect(all('.vc-deep')).toHaveLength(0)
+  })
+  it('goes on with a long history after another project was looked at', async () => {
+    const { v, s } = world({ list: false }), page = (from: number) => Array.from({ length: 100 }, (_, i): Revision => ({ revision: from - i, author: 'lee', date: '2026-01-02T00:00:00Z', title: `r${from - i}`, path: '/', files: [] })), slow = later<Revision[]>(), end = async () => { const e = document.querySelector<HTMLElement>('.vc-below .vc-table')!; e.scrollTop = 99_999; e.dispatchEvent(new Event('scroll')); await wait(60) }
+    s.log.mockResolvedValueOnce(page(300)).mockReturnValueOnce(slow.promise); await v.open(B); await wait(60); await v.history(B, B); await wait(30); await end(); expect(s.log).toHaveBeenLastCalledWith(B, 200, 100, '')
+    await v.open(A); await wait(60); slow.done(page(200)); await wait(30); s.log.mockResolvedValue([]); await v.open(B); await wait(60); await end(); expect(s.log).toHaveBeenLastCalledWith(B, 100, 100, '')
+  })
+  it('opens the file under the name it had then', async () => {
+    const { v, s, g } = world({ list: false }), at = new Date().toISOString()
+    g.log.mockResolvedValue([{ id: 'bbbbbbb1', short: 'bbbbbbb', author: 'kim', date: at, title: '옛날', path: 'src/Old.java' } as Commit]); g.files.mockResolvedValue([change('a.txt'), change('src/Old.java')])
+    await v.history(A, A + '\\src\\A.java'); await wait(60); await row('.vc-below .vc-table', '옛날'); expect(g.fileDiff).toHaveBeenLastCalledWith(A, 'bbbbbbb1', 'src/Old.java', '')
+    s.log.mockResolvedValue([{ revision: 7, author: 'lee', date: at, title: '이름', path: '/trunk', files: [change('/trunk/New.java', 'added', '/trunk/Old.java')] }, { revision: 5, author: 'lee', date: at, title: '전에', path: '/trunk', files: [change('/trunk/a.txt'), change('/trunk/Old.java')] }])
+    await v.history(B, B + '\\New.java'); await wait(60); await row('.vc-below .vc-table', '전에'); expect(s.fileDiff).toHaveBeenLastCalledWith(B, 5, '/trunk/Old.java', '', 'modified')
+  })
+  it('leaves another project alone when an Update ends', async () => {
+    const { v, s, it: w } = world({ list: false, }), slow = later<boolean>(); w.projects = [A, B, D]; s.working.mockImplementation(async (r: string) => r === B || r === D)
+    await v.open(D); await wait(60); await click('[aria-label^="Incoming Mode"]'); await wait(30); expect(rows()).toContain('←Other.java')
+    await v.open(B); await wait(60); s.update.mockReturnValueOnce(slow.promise); await click('.button', 'Update'); await v.open(D); await wait(60); slow.done(true); await wait(60)
+    expect(rows()).toContain('←Other.java'); expect(all('.vc-page')).not.toHaveLength(0); expect(s.conflict).not.toHaveBeenCalled()
   })
 })
 

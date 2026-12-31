@@ -51,6 +51,13 @@ export class Vcs {
     await this.enter(root, path)
     this.others()
   }
+  /** Show History of Team: who changed a file or folder, and what. */
+  async history(root: string, path: string) {
+    this.forget(); this.put(this.view.el); this.skip = true
+    try { this.need.show() } finally { this.skip = false }
+    await this.view.showHistory(root, path)
+    this.others()
+  }
   /** The place to write the message of a commit. */
   async commit() { await this.open(); this.view.toMessage() }
   async switchBranch() { await this.open(); if (this.model.of(this.view.root)?.way !== 'git') { this.need.tell('브랜치 전환은 Git 프로젝트에서 합니다. SVN은 형상관리 화면의 Switch를 쓰세요.'); return } await this.view.pickBranch() }

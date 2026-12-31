@@ -39,7 +39,7 @@ fn a_conflict_is_solved_and_the_merge_ends() {
     assert_eq!(fs::read(d.join("a.txt")).unwrap(), b"one\r\nMAIN\r\nSIDE\r\nthree\r\n", "keeps the line ends of the file");
     let s = git::status(&d).unwrap();
     assert_eq!((s.busy.as_str(), s.changes.len()), ("", 0));
-    assert!(git::log(&d, 0, 1).unwrap()[0].title.contains("side/한글"));
+    assert!(git::log(&d, "", 0, 1).unwrap()[0].title.contains("side/한글"));
 }
 #[test]
 fn a_merge_can_be_given_up() {

@@ -5,11 +5,11 @@ import type { TomcatReady } from '../types'
 export interface WebModule { name: string; dir: string; webapp: string; java: boolean }
 export interface TomcatHome { home: string; /** 0 when unknown */ major: number; /** "10.1" */ line: string; /** "10.1.63" */ version: string; /** how a person calls it; "" for the usual name */ name?: string; /** folder of the JDK that runs it; "" for the one of the project */ jre?: string }
 export type Location = 'metadata' | 'install' | 'custom'
-export interface Placed { path: string; webapp: string; classes: string[]; jars: string[]; reload: boolean }
+export interface Placed { path: string; webapp: string; classes: string[]; jars: string[]; reload: boolean; /** served where it stands, never copied */ external: boolean }
 export interface ServerPlan { id: string; home: string; host: string; jdk: string; config: string; location: Location; custom: string; deploy: string; direct: boolean; separate: boolean; security: boolean; debug: boolean; modules: Placed[] }
 export interface Port { name: string; /** 0 is the port that ends the server */ at: number; /** -1 is off */ port: number }
 export interface ServerConfig { dir: string; base: string; files: string[]; ports: Port[]; mime: number }
-export interface Published { ready: TomcatReady; copied: number; restart: boolean }
+export interface Published { ready: TomcatReady; copied: number; restart: boolean; /** copies put aside because they hold files that are nowhere else */ kept?: string[] }
 
 export interface ServersHost {
   /** modules(root) */

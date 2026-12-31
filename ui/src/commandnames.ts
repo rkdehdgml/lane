@@ -82,6 +82,7 @@ export const COMMAND_NAMES: Record<string, [group: Group, name: string, other: s
 
   share: ['형상관리', '형상관리에 연결…', 'Share Project', 'Git, SVN 등에 연결'],
   changes: ['형상관리', '변경과 커밋', 'Team Changes', '바뀐 파일 보기'],
+  fileHistory: ['형상관리', '이 파일의 형상관리 이력', 'Show History', '누가 언제 무엇을 바꿨는지 보기'],
   commit: ['형상관리', 'Commit…', '커밋', '변경 내용 커밋'],
   switchBranch: ['형상관리', '브랜치 전환', 'Switch Branch', '다른 브랜치로 이동'],
 

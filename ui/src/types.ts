@@ -23,7 +23,8 @@ export interface GitHost {
   past(path: string): Promise<{ base: string | null; pieces: Piece[] }>
   status(root: string): Promise<GitStatus>
   diff(root: string, path: string, old: string): Promise<Sides>
-  log(root: string, skip: number, max: number): Promise<Commit[]>
+  /** `path`: only what touched this file or folder, from the top of the repository */
+  log(root: string, skip: number, max: number, path?: string): Promise<Commit[]>
   files(root: string, id: string): Promise<Change[]>
   fileDiff(root: string, id: string, path: string, old: string): Promise<Sides>
   commit(root: string, paths: string[], message: string): Promise<string>

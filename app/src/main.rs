@@ -56,7 +56,9 @@ async fn svn_revert(root: PathBuf, paths: Vec<String>) -> Result<()> { away(move
 #[tauri::command]
 async fn svn_lock(root: PathBuf, paths: Vec<String>, on: bool) -> Result<()> { away(move || svn::lock(&root, &paths, on)).await }
 #[tauri::command]
-async fn svn_log(root: PathBuf, from: u64, max: usize) -> Result<Vec<svn::Revision>> { away(move || svn::log(&root, from, max)).await }
+async fn svn_incoming_diff(root: PathBuf, path: String, kind: String) -> Result<git::Sides> { away(move || svn::incoming_diff(&root, &path, &kind)).await }
+#[tauri::command]
+async fn svn_log(root: PathBuf, path: String, from: u64, max: usize) -> Result<Vec<svn::Revision>> { away(move || svn::log(&root, &path, from, max)).await }
 #[tauri::command]
 async fn svn_file_diff(root: PathBuf, revision: u64, path: String, old: String, kind: String) -> Result<git::Sides> { away(move || svn::revision_diff(&root, revision, &path, &old, &kind)).await }
 #[tauri::command]
@@ -90,7 +92,7 @@ async fn git_past(path: PathBuf) -> Result<lane_core::blame::Past> { away(move |
 #[tauri::command]
 async fn git_diff(root: PathBuf, path: String, old: String) -> Result<git::Sides> { away(move || git::diff(&root, &path, &old)).await }
 #[tauri::command]
-async fn git_log(root: PathBuf, skip: usize, max: usize) -> Result<Vec<git::Commit>> { away(move || git::log(&root, skip, max)).await }
+async fn git_log(root: PathBuf, path: String, skip: usize, max: usize) -> Result<Vec<git::Commit>> { away(move || git::log(&root, &path, skip, max)).await }
 #[tauri::command]
 async fn git_files(root: PathBuf, id: String) -> Result<Vec<git::Change>> { away(move || git::commit_files(&root, &id)).await }
 #[tauri::command]
@@ -389,7 +391,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Running::default())
         .manage(Open::default())
-        .invoke_handler(tauri::generate_handler![setup_look, setup_survey, setup_facts, setup_create, setup_tools, setup_register, setup_backup, setup_backups, setup_times, setup_changed, setup_encoding, setup_find_text, setup_find_files, setup_lombok, setup_restart, perf_measure, perf_since_start, list, vcs_tools, vcs_run, vcs_stop, git_merged, git_take, svn_working, svn_status, svn_incoming, svn_diff, svn_update, svn_switch, svn_connect, svn_commit, svn_revert, svn_lock, svn_log, svn_file_diff, svn_conflict, svn_resolve, svn_take, past_list, past_diff, past_restore, read, save, find_files, find_text, endpoints, steps, git_status, git_diff, git_log, git_files, git_file_diff, git_commit, git_restore, http_send, create, rename, remove, java_info, java_start, lang_find, lang_start, db_start, db_drivers, tomcat_prepare, web_modules, web_module, tomcat_look, server_config, server_duplicate, server_port, server_publish, server_clean_work, server_forget, port_listener, project, browse, wire_connect, wire_send, wire_stop, term_shell, term_start, term_write, term_drawn, term_resize, term_stop, start_folder, window_drag, git_branches, git_switch, git_create_branch, git_merge, git_pull, git_push, git_init, git_conflict, git_resolve, git_merge_finish, git_merge_abort, agents_listen, agents_prepare, agents_forget, agents_changes, agents_settle, agents_tools, agents_account, agents_account_add, agents_load, agents_keep, agents_bot, agents_bot_answer, agents_bot_stop, mappers, git_past, read_bytes, open_outside, show_in_folder])
+        .invoke_handler(tauri::generate_handler![setup_look, setup_survey, setup_facts, setup_create, setup_tools, setup_register, setup_backup, setup_backups, setup_times, setup_changed, setup_encoding, setup_find_text, setup_find_files, setup_lombok, setup_restart, perf_measure, perf_since_start, list, vcs_tools, vcs_run, vcs_stop, git_merged, git_take, svn_working, svn_status, svn_incoming, svn_incoming_diff, svn_diff, svn_update, svn_switch, svn_connect, svn_commit, svn_revert, svn_lock, svn_log, svn_file_diff, svn_conflict, svn_resolve, svn_take, past_list, past_diff, past_restore, read, save, find_files, find_text, endpoints, steps, git_status, git_diff, git_log, git_files, git_file_diff, git_commit, git_restore, http_send, create, rename, remove, java_info, java_start, lang_find, lang_start, db_start, db_drivers, tomcat_prepare, web_modules, web_module, tomcat_look, server_config, server_duplicate, server_port, server_publish, server_clean_work, server_forget, port_listener, project, browse, wire_connect, wire_send, wire_stop, term_shell, term_start, term_write, term_drawn, term_resize, term_stop, start_folder, window_drag, git_branches, git_switch, git_create_branch, git_merge, git_pull, git_push, git_init, git_conflict, git_resolve, git_merge_finish, git_merge_abort, agents_listen, agents_prepare, agents_forget, agents_changes, agents_settle, agents_tools, agents_account, agents_account_add, agents_load, agents_keep, agents_bot, agents_bot_answer, agents_bot_stop, mappers, git_past, read_bytes, open_outside, show_in_folder])
         .build(tauri::generate_context!())
         .expect("Lane을 시작하지 못했습니다")
         .run(|app, e| if matches!(e, RunEvent::Exit) { close_all(app) });

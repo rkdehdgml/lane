@@ -26,7 +26,7 @@ export const host: Host = {
   vcs: vcsHost, setup: setupHost, server: tauriServers(invoke), endpoints: root => invoke('endpoints', { root }), mappers: root => invoke('mappers', { root }),
   steps: (root, path, line) => invoke('steps', { root, path, line }),
   git: {
-    past: path => invoke('git_past', { path }), status: root => invoke('git_status', { root }), diff: (root, path, old) => invoke('git_diff', { root, path, old }), log: (root, skip, max) => invoke('git_log', { root, skip, max }),
+    past: path => invoke('git_past', { path }), status: root => invoke('git_status', { root }), diff: (root, path, old) => invoke('git_diff', { root, path, old }), log: (root, skip, max, path = '') => invoke('git_log', { root, path, skip, max }),
     files: (root, id) => invoke('git_files', { root, id }), fileDiff: (root, id, path, old) => invoke('git_file_diff', { root, id, path, old }),
     commit: (root, paths, message) => invoke('git_commit', { root, paths, message }), restore: (root, paths) => invoke('git_restore', { root, paths }),
     branches: root => invoke('git_branches', { root }), switch: (root, name) => invoke('git_switch', { root, name }), createBranch: (root, name) => invoke('git_create_branch', { root, name }), merge: (root, name) => invoke('git_merge', { root, name }),

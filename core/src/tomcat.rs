@@ -19,10 +19,11 @@ pub struct WebModule { pub name: String, /** the project */ pub dir: String, /**
 pub fn webapp(root: &Path) -> Option<(String, String)> { around(root, 1).into_iter().find_map(|d| inside(&d).map(|w| (text(&d), w))) }
 /// Every web project of the opened folder, down to modules of modules.
 pub fn modules(root: &Path) -> Vec<WebModule> { around(root, 3).iter().filter(|d| inside(d).is_some()).filter_map(|d| module(d).ok()).collect() }
-/// One web project by its folder, or by a folder that holds WEB-INF itself.
+/// One web project by its folder, or any other folder to be served as it is, such as one for uploads.
 pub fn module(dir: &Path) -> Result<WebModule> {
     let dir = files::plain(dir);
-    let webapp = inside(&dir).or_else(|| dir.join("WEB-INF").is_dir().then(|| text(&dir))).ok_or_else(|| format!("웹 프로젝트가 아닙니다: {}\nWEB-INF가 들어 있는 폴더나 그 프로젝트 폴더를 고르세요.", dir.display()))?;
+    if !dir.is_dir() { return Err(format!("폴더가 없습니다: {}", dir.display())) }
+    let webapp = inside(&dir).unwrap_or_else(|| text(&dir));
     Ok(WebModule { name: dir.file_name().map_or_else(|| text(&dir), |n| n.to_string_lossy().into_owned()), java: dir.join("src").is_dir() && has_java(&dir.join("src"), 12), webapp, dir: text(&dir) })
 }
 fn text(p: &Path) -> String { files::plain(p).to_string_lossy().into_owned() }
@@ -153,7 +154,7 @@ pub fn prepare(root: &Path, p: &Plan) -> Result<Ready> {
 pub enum Location { #[default] Metadata, Install, Custom }
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
-pub struct Placed { /** "/" or "/name" */ pub path: String, pub webapp: String, pub classes: Vec<String>, pub jars: Vec<String>, pub reload: bool }
+pub struct Placed { /** "/" or "/name" */ pub path: String, pub webapp: String, pub classes: Vec<String>, pub jars: Vec<String>, pub reload: bool, /** served where it stands and never copied, like an external module of Eclipse */ pub external: bool }
 #[derive(Deserialize, Debug, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ServerPlan {
@@ -170,7 +171,7 @@ pub struct Port { pub name: String, /** 0 is the port that ends the server, othe
 pub struct Config { /** the folder with server.xml, web.xml and the others */ pub dir: String, /** catalina.base */ pub base: String, pub files: Vec<String>, pub ports: Vec<Port>, /** how many kinds of files web.xml knows */ pub mime: usize }
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Published { pub ready: Ready, /** files that were copied */ pub copied: usize, /** a running server does not take this in without a new start */ pub restart: bool }
+pub struct Published { pub ready: Ready, /** files that were copied */ pub copied: usize, /** a running server does not take this in without a new start */ pub restart: bool, /** copies put aside because they hold files that are nowhere else */ pub kept: Vec<String> }
 
 const MARK: &str = "<!-- Lane -->";
 /// Lean, and without anything that listens. Everything in it may be changed by hand.
@@ -309,9 +310,14 @@ fn kept(file: &Path, p: &ServerPlan) -> std::io::Result<Vec<u8>> {
     if p.debug && file.file_name().is_some_and(|n| n == "logging.properties") { b.extend_from_slice(b"\n# Enable Tomcat debug logging\norg.apache.catalina.core.level = FINE\norg.apache.catalina.startup.level = FINE\norg.apache.catalina.session.level = FINE\njava.util.logging.ConsoleHandler.level = FINE\n") }
     Ok(b)
 }
+fn walk(dir: &Path, at: &Path, all: &mut BTreeMap<PathBuf, PathBuf>) { for e in fs::read_dir(dir).into_iter().flatten().flatten() { let Ok(t) = e.file_type() else { continue }; let at = at.join(e.file_name()); if t.is_dir() { walk(&e.path(), &at, all) } else if t.is_file() { all.insert(at, e.path()); } } }
+/// Whether a copy holds a file that its source does not have like that.
+fn more_than(copy: &Path, source: &Path) -> bool {
+    let mut all = BTreeMap::new(); walk(copy, Path::new(""), &mut all);
+    all.iter().any(|(at, f)| !matches!((fs::metadata(f), fs::metadata(source.join(at))), (Ok(a), Ok(b)) if a.len() == b.len() && a.modified().ok() == b.modified().ok()))
+}
 /// Makes `to` the same as the files of `from` (later ones win) and says how many were copied.
 fn copy(from: &[(PathBuf, PathBuf)], to: &Path) -> std::io::Result<usize> {
-    fn walk(dir: &Path, at: &Path, all: &mut BTreeMap<PathBuf, PathBuf>) { for e in fs::read_dir(dir).into_iter().flatten().flatten() { let Ok(t) = e.file_type() else { continue }; let at = at.join(e.file_name()); if t.is_dir() { walk(&e.path(), &at, all) } else if t.is_file() { all.insert(at, e.path()); } } }
     fn sweep(dir: &Path, at: &Path, all: &BTreeMap<PathBuf, PathBuf>) -> std::io::Result<bool> {
         let mut empty = true;
         for e in fs::read_dir(dir)?.flatten() {
@@ -382,16 +388,34 @@ pub fn publish(root: &Path, p: &ServerPlan, running: bool, clean: bool) -> Resul
 
     // Folders of copied projects carry a mark beside them; nothing without one is ever cleared.
     let note = |c: &str| into.join(format!(".{}.lane", named(c)));
+    // What Lane clears must not be what it serves from, so this comes before anything is taken away.
+    let (own, real) = (own(root, p)?, |d: &Path| fs::canonicalize(d).unwrap_or_else(|_| d.into()));
+    let (mine_only, copies) = (real(&own), real(&into));
+    for (_, web, _) in &mine {
+        let at = real(web);
+        if at.starts_with(&mine_only) || at.strip_prefix(&copies).ok().and_then(|r| r.components().next()).is_some_and(|n| into.join(format!(".{}.lane", n.as_os_str().to_string_lossy())).is_file()) {
+            return Err(format!("Lane이 관리하는 폴더는 Document base로 쓸 수 없습니다. 게시할 때 지워질 수 있습니다: {}\n필요한 파일을 다른 폴더로 옮긴 뒤 그 폴더를 고르세요.", web.display()))
+        }
+    }
+    let mut kept_copies = vec![];
     for e in fs::read_dir(&into).map_err(&fail)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
         let Some(c) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".lane")) else { continue };
-        if clean || p.direct || !mine.iter().any(|(m, ..)| named(m) == c) { if into.join(c).is_dir() { fs::remove_dir_all(into.join(c)).map_err(&fail)? } fs::remove_file(e.path()).map_err(&fail)? }
+        // People may have uploaded into the copy an older Lane made of an external module.
+        if let Some((_, web, _)) = mine.iter().find(|(m, _, p)| named(m) == c && p.external) && more_than(&into.join(c), web) {
+            let aside = if base.starts_with(&own) { own.with_file_name(format!("{}-kept", own.file_name().unwrap_or_default().to_string_lossy())) } else { base.join("lane-kept") };
+            let to = (1..).map(|n| aside.join(if n == 1 { c.to_string() } else { format!("{c}-{n}") })).find(|t| !t.exists()).unwrap();
+            fs::create_dir_all(&aside).and_then(|()| fs::rename(into.join(c), &to)).map_err(&fail)?;
+            kept_copies.push(text(&to));
+        }
+        if clean || p.direct || !mine.iter().any(|(m, _, p)| named(m) == c && !p.external) { if into.join(c).is_dir() { fs::remove_dir_all(into.join(c)).map_err(&fail)? } fs::remove_file(e.path()).map_err(&fail)? }
     }
     let (mut copied, mut whole, mut files_of) = (0, String::new(), vec![]);
     for (c, web, m) in &mine {
         let jars = libs(web, &m.jars);
-        let one = |path: Option<&str>| if p.direct { element(path, web, web, &m.classes, &jars, m.reload) } else { element(path, &into.join(named(c)), web, &[], &jars, m.reload) };
-        if !p.direct {
+        let direct = p.direct || m.external;
+        let one = |path: Option<&str>| if direct { element(path, web, web, &m.classes, &jars, m.reload) } else { element(path, &into.join(named(c)), web, &[], &jars, m.reload) };
+        if !direct {
             let to = into.join(named(c));
             if !note(c).exists() { if to.exists() { return Err(format!("Lane이 만들지 않은 폴더가 있어 게시하지 않았습니다: {}\n옮기거나 Deploy path를 바꾸세요.", to.display())) } fs::write(note(c), "").map_err(&fail)? }
             // The first class folder wins, as on a class path.
@@ -442,7 +466,7 @@ pub fn publish(root: &Path, p: &ServerPlan, running: bool, clean: bool) -> Resul
     let first = mine.first().map(|(c, ..)| if c.is_empty() { String::new() } else { format!("{c}/") }).unwrap_or_default();
     let mut ready = start(&home, &base, &p.jdk, major, format!("http://{host}:{port}/{first}"));
     if p.security { ready.vm_args.extend(["-Djava.security.manager".into(), format!("-Djava.security.policy=={}", text(&conf.join("catalina.policy")))]) }
-    Ok(Published { ready, copied, restart })
+    Ok(Published { ready, copied, restart, kept: kept_copies })
 }
 /// server.xml without the context of one project, as `publish` had written it.
 fn without(s: &str, c: &str) -> String {

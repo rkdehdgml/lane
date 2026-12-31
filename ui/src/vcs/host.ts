@@ -15,7 +15,7 @@
 //   svn_commit(root, paths, message) -> String                                  svn::commit(&root, &paths, &message)
 //   svn_revert(root, paths)                                                     svn::revert(&root, &paths)
 //   svn_lock(root, paths, on: bool)                                             svn::lock(&root, &paths, on)
-//   svn_log(root, from: u64, max: usize) -> Vec<svn::Revision>                  svn::log(&root, from, max)
+//   svn_log(root, path, from: u64, max: usize) -> Vec<svn::Revision>            svn::log(&root, &path, from, max)
 //   svn_file_diff(root, revision: u64, path, old, kind) -> git::Sides           svn::revision_diff(&root, revision, &path, &old, &kind)
 //   svn_conflict(root, path) -> git::Conflict                                   svn::conflict(&root, &path)
 //   svn_resolve(root, path, text: Option<String>)                               svn::resolve(&root, &path, text.as_deref())
@@ -32,11 +32,11 @@ import type { VcsSaved } from './model'
 export interface Found { id: string; path: string; version: string; problem: string }
 export interface Ran { shown: string; code: number; out: string }
 export interface SvnStatus { url: string; path: string; revision: number; changes: Change[] }
-export interface Revision { revision: number; author: string; date: string; title: string; path: string; files: Change[] }
+export interface Revision { revision: number; author: string; date: string; title: string; /** all of what was written */ message?: string; path: string; files: Change[] }
 /** `at`: milliseconds since 1970 */
 export interface Past { path: string; at: number; size: number }
 /** Git's commits also carry the nearest local branch, which ../types.ts does not name. */
-export type Logged = Commit & { branch?: string }
+export type Logged = Commit & { branch?: string; /** in the history of one file: its name then */ path?: string }
 
 /** A piece of a file that is put together: what both sides have (`same`), or what each of them has there. Texts keep their line ends. */
 export interface Part { clash: boolean; same: string; ours: string; theirs: string }
@@ -54,6 +54,8 @@ export interface SvnHost {
   /** asks the server */
   incoming(root: string): Promise<Change[]>
   diff(root: string, path: string, kind: string): Promise<Sides>
+  /** the file on disk against the newest of the server, which is asked */
+  incomingDiff(root: string, path: string, kind: string): Promise<Sides>
   /** true: conflicts wait to be solved */
   update(root: string): Promise<boolean>
   switch(root: string, url: string): Promise<boolean>
@@ -63,7 +65,7 @@ export interface SvnHost {
   revert(root: string, paths: string[]): Promise<void>
   lock(root: string, paths: string[], on: boolean): Promise<void>
   /** from this revision on down; 0 is the newest. Asks the server */
-  log(root: string, from: number, max: number): Promise<Revision[]>
+  log(root: string, from: number, max: number, path?: string): Promise<Revision[]>
   fileDiff(root: string, revision: number, path: string, old: string, kind: string): Promise<Sides>
   conflict(root: string, path: string): Promise<Conflict>
   /** null: as the folder is now */

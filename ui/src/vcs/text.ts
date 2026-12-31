@@ -97,6 +97,8 @@ const two = (n: number) => String(n).padStart(2, '0')
 export const clock = (d: Date) => `${d.getHours() < 12 ? '오전' : '오후'} ${d.getHours() % 12 || 12}:${two(d.getMinutes())}`
 /** The time of day to the second, with the day when it is not today: two saves lie seconds apart. */
 export function exact(at: number, now = new Date()) { const d = new Date(at), day = when(at, now); return `${day === clock(d) ? '' : day + ' '}${clock(d)}:${two(d.getSeconds())}` }
+/** Day and time of day, to stand in a column. */
+export const stamp = (at: string | number) => { const d = new Date(at); return Number.isNaN(+d) ? '' : `${dayOf(d)} ${two(d.getHours())}:${two(d.getMinutes())}` }
 export const dayOf = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 /** How long ago, in the words of a calendar. */
 export function when(at: string | number, now = new Date()) {

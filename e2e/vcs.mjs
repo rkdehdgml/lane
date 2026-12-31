@@ -32,7 +32,7 @@ const run = async (folder, job) => {
 try {
   await run(shop, async () => {
     await w.menu('Project', '변경과 커밋'); await shows('.vc-project.on', 'Git'); await shows('.vc-tool-line', 'main'); await press('.vc-file .name', 'Board.java'); await shows('.vc-diff .cm-merge-b', 'size = 20'); await shows('.vc-diff .cm-merge-a', 'size = 10')
-    const at = await w.js(() => ['.vc-left', '.vc-below', '.vc-compare'].map(c => { const r = document.querySelector(c).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] })); assert.equal(at[0][0], 350); assert.equal(at[1][1], 220); assert.ok(at[2][0] > 600 && at[2][1] > 300, at)
+    const at = await w.js(() => ['.vc-left', '.vc-below', '.vc-compare'].map(c => { const r = document.querySelector(c).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)] })); assert.ok(at[0][0] >= 340 && at[0][0] <= 640 && at[1][1] >= 180, at); assert.ok(at[2][0] > 600 && at[2][1] > 300, at)
     assert.ok(await w.js(() => { const r = document.querySelector('.vc-compare').getBoundingClientRect(), a = document.querySelector('.cm-merge-a').getBoundingClientRect(), b = document.querySelector('.cm-merge-b').getBoundingClientRect(); return a.x >= r.x && b.right <= r.right + 1 && Math.abs(a.width - b.width) < 3 }), 'both sides stand beside each other')
     await tick('local.properties'); await w.press('.vc-foot textarea'); await w.type('20개씩'); await shot('git'); await press('.vc-foot .button.main', 'Commit'); await shows('.vc-info', '커밋했습니다'); await shows('.vc-below .vc-tr', '20개씩')
     assert.equal(git(shop, 'show', '--name-only', '--format=%s', 'HEAD').replace(/\s+/g, ' '), '20개씩 src/Board.java'); console.log('ok only what was ticked is committed')

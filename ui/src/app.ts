@@ -408,7 +408,7 @@ export class App {
       { id: 'mavenUpdate', name: 'Maven 프로젝트 업데이트', keys: 'Alt+F5', when: () => root() && this.store.now.settings.java, run: () => this.mavenUpdate() },
       { id: 'blockSelection', name: '블록 선택', keys: 'Alt+Shift+A', when: writes, on: () => this.blockOn, run: () => { this.blockOn = this.editor!.toggleBlock(); tell(this.blockOn ? '블록 선택을 켰습니다. 끌면 여러 줄의 같은 칸을 고릅니다.' : '블록 선택을 껐습니다.') } },
       { id: 'keymap', name: '키 배열 바꾸기', keys: '', run: () => this.pickKeymap() },
-      { id: 'changes', name: '변경과 커밋', keys: 'Alt+3', run: () => this.vcs.commands.changes() }, { id: 'share', name: '형상관리에 연결…', keys: '', run: () => this.vcs.commands.share() },
+      { id: 'changes', name: '변경과 커밋', keys: 'Alt+3', run: () => this.vcs.commands.changes() }, { id: 'fileHistory', name: '이 파일의 형상관리 이력', keys: '', when: () => !!this.shown && !isVirtual(this.shown.path) && !!this.owner(this.shown.path), run: () => this.vcs.history(this.owner(this.shown!.path), this.shown!.path) }, { id: 'share', name: '형상관리에 연결…', keys: '', run: () => this.vcs.commands.share() },
       { id: 'run', name: 'Debug 화면 보이기/숨기기', keys: 'Alt+9', run: () => { this.view('run'); return this.loadRequests() } },
       { id: 'runAgain', name: '마지막에 실행한 것 다시 실행', keys: 'Ctrl+F11', when: () => !!this.runs.all.length, run: () => this.runs.all.at(-1)!.again() },
       { id: 'debugFile', name: '이 파일의 main 디버그', keys: 'F11', when: () => !!this.mainHere(), run: () => this.runs.main(this.mainHere()!, true) },
@@ -1358,12 +1358,14 @@ export class App {
     const top = this.projects.some(p => same(p, e.path)), dir = e.dir ? e.path : folder(e.path)
     const what = hot === 'F2' ? 'rename' : hot === 'Delete' ? 'remove' : await popup(e.name, [
       ...e.dir ? [] : [{ text: '열기', side: 'Enter', value: 'open' }], { text: '새 파일', side: 'Ctrl+Alt+N', value: 'file' }, { text: '새 폴더', value: 'folder' }, { text: '이름 바꾸기', side: 'F2', value: 'rename', off: top }, { text: '삭제', side: 'Delete', value: 'remove', off: top },
-      { text: '여기서 터미널 열기', value: 'terminal' }, { text: '경로 복사', value: 'copy' }, ...top ? [{ text: '프로젝트 닫기', side: '파일은 그대로', value: 'close' }] : []], at)
+      { text: '여기서 터미널 열기', value: 'terminal' }, { text: '경로 복사', value: 'copy' }, { text: '형상관리 이력 (Show History)', value: 'history', cut: true }, { text: '형상관리 화면 (Synchronize)', value: 'sync' }, ...top ? [{ text: '프로젝트 닫기', side: '파일은 그대로', value: 'close' }] : []], at)
     if (what === 'close') await this.closeProject(e.path)
     if (what === 'open') await this.go({ path: e.path, line: 0, col: 0 })
     if (what === 'file' || what === 'folder') await this.newFile(dir, what === 'folder')
     if (what === 'terminal') await this.terminal(dir)
     if (what === 'copy') await navigator.clipboard.writeText(e.path)
+    if (what === 'history') await this.vcs.history(this.owner(e.path) || this.root, e.path)
+    if (what === 'sync') await this.vcs.open(this.owner(e.path) || this.root)
     if (top) return
     if (what === 'rename') {
       const own = base(e.path), dot = e.dir ? -1 : own.lastIndexOf('.'), name = await askText('새 이름', own, '바꾸기', t => t === own ? '지금 이름과 같습니다.' : /[\\/:*?"<>|]/.test(t) || /^\.+$/.test(t) ? '이름에 \\ / : * ? " < > | 는 쓸 수 없습니다.' : '', [0, dot > 0 ? dot : own.length])
@@ -1463,6 +1465,7 @@ export class App {
       { text: '모든 탭 닫기', side: 'Ctrl+Shift+W', value: () => this.tabs.close([...docs]), off: !docs.length },
       { text: '모두 저장', side: 'Ctrl+Shift+S', value: () => this.save(this.tabs.unsaved), off: !this.tabs.unsaved.length, cut: true },
       { text: 'Project Explorer에서 보기', value: async () => { if (!doc) return; this.toMain(); if (await this.tree?.reveal(doc.path)) this.treeView.seen() }, off: !doc || isVirtual(doc.path), cut: true },
+      { text: '형상관리 이력 (Show History)', value: () => this.vcs.history(this.owner(doc!.path), doc!.path), off: !doc || isVirtual(doc.path) || !this.owner(doc.path) },
       { text: '경로 복사', value: () => navigator.clipboard.writeText(doc!.path), off: !doc || isVirtual(doc.path) },
     ], { x: r.right - 260, y: r.bottom + 4 })
     try { await go?.() } catch (e) { tell(errorText(e)) }

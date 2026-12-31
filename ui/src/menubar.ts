@@ -11,7 +11,7 @@ export const MENUS: [name: string, lines: MenuLine[]][] = [
   ['Refactor', [['Rename…', 'rename'], ['Move…', 'move'], ['Extract Method…', 'extract']]],
   ['Navigate', [['통합 검색', 'everywhere'], ['명령 실행', 'palette'], null, ['Open Type…', 'openType'], ['Open Resource…', 'openResource'], ['컨트롤러·매퍼·JSP 함께 열기', 'chain']]],
   ['Search', [['전체 내용 검색', 'find'], ['References in Workspace', 'uses']]],
-  ['Project', [['Clean…', 'clean'], ['Build Automatically', 'autoBuild'], ['형상관리에 연결…', 'share'], ['변경과 커밋', 'changes'], null, ['테이블로 코드 만들기…', 'crud'], ['Properties', 'properties']]],
+  ['Project', [['Clean…', 'clean'], ['Build Automatically', 'autoBuild'], ['형상관리에 연결…', 'share'], ['변경과 커밋', 'changes'], ['이 파일의 형상관리 이력', 'fileHistory'], null, ['테이블로 코드 만들기…', 'crud'], ['Properties', 'properties']]],
   ['Run', [['Run on Server', 'runServer'], ['Debug on Server', 'debugServer'], ['JUnit Test', 'junit'], null, ['HTTP 요청 보내기', 'http'], ['Run Configurations…', 'runConfig']]],
   ['Agent', [['새 세션…', 'newSession'], ['세션 나눠 보기', 'agents'], ['지금 파일을 세션에 보내기', 'sendFile'], null, ['워크플로 시작…', 'workflow'], ['진행 중인 흐름', 'flows'], ['대화방', 'chat'], null, ['계정과 사용량', 'accounts']]],
   ['Window', [['Appearance: 밝은 화면', 'light'], ['Appearance: 어두운 화면', 'dark'], null, ['성능 관리', 'performance'], ['Preferences', 'settings']]],

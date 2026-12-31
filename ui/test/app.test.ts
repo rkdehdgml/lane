@@ -81,9 +81,9 @@ test('version control: its page, a commit, and what the tree and the status line
   await begin()
   const rail = (t: string) => [...document.querySelectorAll<HTMLElement>('.rb')].find(b => b.textContent === t)!
   await until(() => $('.tree .row')!.textContent!.includes('Git')); expect($('.sbranch')!.textContent).toBe('main')
-  rail('형상관리').click(); await until(() => document.querySelectorAll('.vc-file').length === 2); expect(rail('형상관리').getAttribute('aria-pressed')).toBe('true'); expect(rail('프로젝트').getAttribute('aria-pressed')).toBe('false')
+  rail('형상관리').click(); await until(() => document.querySelectorAll('.vc-way').length === 2); expect(rail('형상관리').getAttribute('aria-pressed')).toBe('true'); expect(rail('프로젝트').getAttribute('aria-pressed')).toBe('false')
   expect($('.vc-page')!.textContent).toContain('pom.xml'); expect(app.vcs.mark(app.root + '\\pom.xml')).toBe('M')
-  input($('.vc-foot textarea') ?? $('.vc-page textarea')!, '메시지'); const go = [...document.querySelectorAll<HTMLButtonElement>('.vc-page button')].find(b => b.textContent === 'Commit')!; await until(() => !go.disabled); go.click(); await until(() => document.querySelectorAll('.vc-file').length === 1)
+  input($('.vc-foot textarea') ?? $('.vc-page textarea')!, '메시지'); const go = [...document.querySelectorAll<HTMLButtonElement>('.vc-page button')].find(b => b.textContent === 'Commit')!; await until(() => !go.disabled); go.click(); await until(() => document.querySelectorAll('.vc-way').length === 1)
   rail('프로젝트').click(); await until(() => $('.tree')!.offsetParent !== null || !$('.fullbox:not([hidden]) .vc-page'))
 })
 test('HTTP request: from the list, answer, history without secrets, an error', async () => {

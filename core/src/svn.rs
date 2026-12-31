@@ -96,7 +96,7 @@ fn exec(dir: &Path, program: &Path, args: &[String], seconds: u64) -> Result<Out
 pub struct Status { /** "" when the folder is no working copy */ pub url: String, /** below the top of the repository, "trunk" */ pub path: String, pub revision: u64, /** paths from the folder asked about */ pub changes: Vec<Change> }
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Revision { pub revision: u64, pub author: String, /** ISO 8601 */ pub date: String, pub title: String, /** the folder all its files lie in */ pub path: String, /** paths from the top of the repository, with `/` in front */ pub files: Vec<Change> }
+pub struct Revision { pub revision: u64, pub author: String, /** ISO 8601 */ pub date: String, pub title: String, /** all of what was written */ pub message: String, /** the folder all its files lie in */ pub path: String, /** paths from the top of the repository, with `/` in front */ pub files: Vec<Change> }
 
 const LONG: u64 = 600;
 fn svn(dir: &Path, args: &[&str]) -> Result<Out> {
@@ -154,7 +154,8 @@ fn read_status(dir: &Path, server: bool) -> Result<Seen> {
             if !kind.is_empty() { mine.push(change(kind)) }
         }
         if let Some(r) = e.child("repos-status") {
-            let kind = match r.at("item") { "added" => "added", "deleted" => "deleted", "none" if r.at("props") == "none" => "", _ => "modified" };
+            // A folder counts as modified when something in it does; that is told of the file itself.
+            let kind = match r.at("item") { "modified" if r.at("props") != "modified" && dir.join(&path).is_dir() => "", "added" => "added", "deleted" => "deleted", "none" if r.at("props") == "none" => "", _ => "modified" };
             if !kind.is_empty() { theirs.push(change(kind)) }
         }
     }
@@ -191,6 +192,27 @@ pub fn diff(dir: &Path, path: &str, kind: &str) -> Result<Sides> {
     };
     Ok(sides(side(old), side(disk(dir, path)?)))
 }
+
+/// The file on disk against the newest one of the server. Asks the server.
+pub fn incoming_diff(dir: &Path, path: &str, kind: &str) -> Result<Sides> {
+    if let Some(n) = folder_note(dir, path) { return Ok(n) }
+    let mine = disk(dir, path)?;
+    if kind == "deleted" { return Ok(sides(side(mine), side(None))) }
+    Ok(sides(side(mine), side(cat(dir, &format!("{}@HEAD", place(dir, path)?))?)))
+}
+/// Where a file lies in the repository. One that is new there has no name in the working copy yet, so the nearest folder that has one is asked; that may be switched to another branch.
+fn place(dir: &Path, path: &str) -> Result<String> {
+    let mut at = path;
+    loop {
+        let o = svn(dir, &["info", "--xml", "--", &arg(dir, at)?])?;
+        let url = if o.code == 0 { Node::read(&String::from_utf8_lossy(&o.out)).all("entry").first().map(|e| e.text("url")).unwrap_or_default() } else { String::new() };
+        if !url.is_empty() { return Ok(if at == path { url } else { format!("{}/{}", url.trim_end_matches('/'), escaped(if at == "." { path } else { path[at.len()..].trim_start_matches('/') })) }) }
+        if at == "." { return Err(explain("작업 폴더를 읽", &o)) }
+        at = at.rsplit_once('/').map_or(".", |x| x.0);
+    }
+}
+/// A name as a part of an address; svn would take the `%20` of a name for a space.
+fn escaped(path: &str) -> String { path.bytes().map(|b| if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect() }
 
 /// Brings the newest contents. True: conflicts are waiting to be solved.
 pub fn update(dir: &Path) -> Result<bool> { must(dir, "받", &["update", "--accept", "postpone", "."])?; conflicts(dir) }
@@ -255,14 +277,15 @@ pub fn lock(dir: &Path, paths: &[String], on: bool) -> Result<()> {
     if o.code == 0 && !decoded(&o.err).contains("warning") { Ok(()) } else { Err(explain(if on { "잠그" } else { "잠금을 풀" }, &o)) }
 }
 
-/// Revisions that touch the folder, newest first, from `from` on down (0: the newest). Asks the server.
-pub fn log(dir: &Path, from: u64, max: usize) -> Result<Vec<Revision>> {
+/// Revisions that touch a file or folder below `dir` ("" is `dir` itself), newest first, from `from` on down (0: the newest). Asks the server.
+pub fn log(dir: &Path, path: &str, from: u64, max: usize) -> Result<Vec<Revision>> {
     let range = if from == 0 { "HEAD:1".to_string() } else { format!("{from}:1") };
-    let out = must(dir, "이력을 읽", &["log", "--xml", "--verbose", "--limit", &max.to_string(), "-r", &range, "."])?;
+    let out = must(dir, "이력을 읽", &["log", "--xml", "--verbose", "--limit", &max.to_string(), "-r", &range, "--", &arg(dir, if path.is_empty() { "." } else { path })?])?;
     Ok(Node::read(&String::from_utf8_lossy(&out)).all("logentry").into_iter().map(|e| {
         let files: Vec<Change> = e.all("path").into_iter().map(|p| Change { path: p.text.clone(), old: p.at("copyfrom-path").into(), kind: match p.at("action") { "A" => "added", "D" => "deleted", _ => "modified" }.into() }).collect();
-        let title = e.text("msg").trim().lines().next().unwrap_or_default().to_string();
-        Revision { revision: e.at("revision").parse().unwrap_or(0), author: e.text("author"), date: e.text("date"), title, path: common(&files), files }
+        let message = e.text("msg").trim().to_string();
+        let title = message.lines().next().unwrap_or_default().to_string();
+        Revision { revision: e.at("revision").parse().unwrap_or(0), author: e.text("author"), date: e.text("date"), title, message, path: common(&files), files }
     }).collect())
 }
 fn common(files: &[Change]) -> String {
@@ -273,9 +296,14 @@ fn common(files: &[Change]) -> String {
 }
 /// What a revision did to a file; `path` as `log` gives it.
 pub fn revision_diff(dir: &Path, revision: u64, path: &str, old: &str, kind: &str) -> Result<Sides> {
-    let at = |p: &str, r: u64| -> Result<String> { if !p.starts_with('/') || p.contains(char::is_control) || p.split('/').any(|x| x == "..") { return Err(format!("올바른 경로가 아닙니다: {p}")) } Ok(format!("^{p}@{r}")) };
+    let at = |p: &str, r: u64| -> Result<String> { if !p.starts_with('/') || p.contains(char::is_control) || p.split('/').any(|x| x == "..") { return Err(format!("올바른 경로가 아닙니다: {p}")) } Ok(format!("^{}@{r}", escaped(p))) };
     let before = revision.checked_sub(1).ok_or("올바른 리비전이 아닙니다.")?;
-    let was = if kind == "added" && old.is_empty() { None } else { cat(dir, &at(if old.is_empty() { path } else { old }, before)?)? };
+    // A copy was made of one revision of its source, which may have changed or gone since.
+    let made_of = if old.is_empty() { before } else {
+        let out = must(dir, "이력을 읽", &["log", "--xml", "--verbose", "-r", &revision.to_string(), "--", &at(path, revision)?])?;
+        Node::read(&String::from_utf8_lossy(&out)).all("path").into_iter().find(|p| p.text == path).and_then(|p| p.at("copyfrom-rev").parse().ok()).unwrap_or(before)
+    };
+    let was = if kind == "added" && old.is_empty() { None } else { cat(dir, &at(if old.is_empty() { path } else { old }, made_of)?)? };
     let now = if kind == "deleted" { None } else { cat(dir, &at(path, revision)?)? };
     Ok(sides(side(was), side(now)))
 }

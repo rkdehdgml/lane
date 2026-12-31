@@ -234,7 +234,7 @@ export class Control {
     }
     const modules: Placed[] = [], jars: string[] = []
     for (const m of s.modules) {
-      const put = { path: m.path, webapp: m.webapp, classes: [] as string[], jars: [] as string[], reload: m.reload }
+      const put = { path: m.path, webapp: m.webapp, classes: [] as string[], jars: [] as string[], reload: m.reload, external: m.external }
       // One from outside brings its classes and libraries in its own WEB-INF.
       if (m.java && !m.external) {
         const cp = await this.need.runs.classPath(toUri(m.dir), 'runtime').catch(e => { throw new Error(`${m.name} 프로젝트의 클래스 경로를 얻지 못했습니다.\n${errorText(e)}`) })
@@ -341,6 +341,7 @@ export class Control {
     const { jdk, modules } = await this.once('프로젝트의 클래스 경로를 얻는 중', () => this.placed(s))
     const p = await this.once('서버에 게시하는 중', () => this.need.server.publish(this.rootOf(s), plan(s, live && this.born.get(s.id) || jdk, modules), live, clean))
     s.synced = true
+    if (p.kept?.length) this.need.tell(`${s.name}: 이전 배포 복사본에만 있던 파일이 있어 지우지 않고 옮겨 두었습니다. 필요한 파일은 외부 모듈 폴더로 옮기세요.\n${p.kept.join('\n')}`)
     const other = live && key(this.born.get(s.id) ?? jdk) !== key(jdk)
     if ((p.restart || other) && live) this.restart.add(s.id); else this.restart.delete(s.id)
     this.keep()
@@ -381,7 +382,7 @@ export class Control {
       const c = this.configs.get(s.id)
       if (c && inside(c.dir, path)) { s.synced = false; if (this.live(s)) this.restart.add(s.id); void this.look(s).then(() => this.keep(), e => this.need.tell(errorText(e))); continue }
       // Served from where it stands, a change is there at once.
-      if (s.direct || !s.modules.some(m => inside(m.dir, path))) continue
+      if (s.direct || !s.modules.some(m => !m.external && inside(m.dir, path))) continue
       s.synced = false; this.keep(); this.later(s)
     }
   }

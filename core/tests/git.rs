@@ -22,7 +22,7 @@ fn pair(k: &str, p: &str) -> (String, String) { (k.into(), p.into()) }
 fn a_folder_without_a_repository() {
     let d = tempdir().unwrap();
     assert_eq!(status(d.path()).unwrap(), Status::default());
-    assert!(log(d.path(), 0, 10).unwrap_err().contains("저장소가 아닌"));
+    assert!(log(d.path(), "", 0, 10).unwrap_err().contains("저장소가 아닌"));
     assert!(status(&d.path().join("none")).unwrap_err().contains("폴더를 찾을 수 없습니다"));
 }
 
@@ -31,15 +31,15 @@ fn from_the_first_commit_to_history() {
     let d = repo(); let p = d.path();
     put(p, "한글 폴더/가 나.txt", "하나\n".as_bytes()); put(p, "[a].txt", b"x\n"); put(p, "a.txt", b"other\n");
     assert_eq!(status(p).unwrap().branch, "main");
-    assert_eq!(log(p, 0, 10).unwrap(), []);
+    assert_eq!(log(p, "", 0, 10).unwrap(), []);
     // A name full of pattern signs means only itself.
     commit(p, &s(&["[a].txt"]), "첫 커밋\n\n설명").unwrap();
     assert_eq!(kinds(p), [pair("untracked", "a.txt"), pair("untracked", "한글 폴더/가 나.txt")]);
     commit(p, &s(&["a.txt", "한글 폴더/가 나.txt"]), "둘째").unwrap();
-    let l = log(p, 0, 10).unwrap();
+    let l = log(p, "", 0, 10).unwrap();
     assert_eq!(l.iter().map(|c| &c.title[..]).collect::<Vec<_>>(), ["둘째", "첫 커밋"]);
-    assert_eq!(log(p, 1, 1).unwrap()[0].title, "첫 커밋");
-    assert_eq!(log(&p.join("한글 폴더"), 0, 10).unwrap().len(), 1);
+    assert_eq!(log(p, "", 1, 1).unwrap()[0].title, "첫 커밋");
+    assert_eq!(log(&p.join("한글 폴더"), "", 0, 10).unwrap().len(), 1);
     assert_eq!(commit_files(p, &l[1].id).unwrap(), [Change { path: "[a].txt".into(), old: "".into(), kind: "added".into() }]);
     assert_eq!(commit_diff(p, &l[0].id, "한글 폴더/가 나.txt", "").unwrap(), Sides { old: "".into(), new: "하나\n".into(), note: "".into() });
     assert!(commit_files(p, "--output=x").is_err());
@@ -59,7 +59,7 @@ fn every_kind_of_change_and_a_subfolder() {
     // Only what was chosen goes in; the staged file stays staged.
     commit(p, &s(&["d.txt", "sub/r2.txt", "sub/r.txt"]), "part").unwrap();
     assert_eq!(kinds(p), [pair("modified", "m.txt"), pair("untracked", "n.txt"), pair("added", "sub/s.txt")]);
-    assert_eq!(commit_files(p, &log(p, 0, 1).unwrap()[0].id).unwrap().into_iter().map(|c| c.kind).collect::<Vec<_>>(), ["deleted", "renamed"]);
+    assert_eq!(commit_files(p, &log(p, "", 0, 1).unwrap()[0].id).unwrap().into_iter().map(|c| c.kind).collect::<Vec<_>>(), ["deleted", "renamed"]);
     restore(p, &s(&["m.txt", "sub/s.txt", "n.txt"])).unwrap();
     assert_eq!(kinds(p), [pair("untracked", "n.txt"), pair("untracked", "sub/s.txt")]);
     assert!(fs::read_to_string(p.join("m.txt")).unwrap().starts_with("m.txt"));
@@ -215,8 +215,8 @@ fn a_commit_belongs_to_the_branch_that_went_through_it() {
     run(p, &["branch", "feature/x"]);
     run(p, &["checkout", "-q", "develop"]); put(p, "b.txt", b"b"); commit(p, &s(&["b.txt"]), "side").unwrap();
     run(p, &["checkout", "-q", "main"]); run(p, &["merge", "-q", "--no-edit", "develop"]);
-    let mut l: Vec<_> = log(p, 0, 10).unwrap().into_iter().map(|c| (c.title, c.branch)).collect(); l.sort();
+    let mut l: Vec<_> = log(p, "", 0, 10).unwrap().into_iter().map(|c| (c.title, c.branch)).collect(); l.sort();
     let of = |t: &str, b: &str| (t.to_string(), b.to_string());
     assert_eq!(l, [of("Merge branch 'develop'", "main"), of("one", "main"), of("side", "develop"), of("two", "main")]);
-    assert_eq!(log(p, 3, 1).unwrap()[0].branch, "main");
+    assert_eq!(log(p, "", 3, 1).unwrap()[0].branch, "main");
 }

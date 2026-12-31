@@ -18,7 +18,7 @@ export class LongList {
   private pad = h('div', { class: 'll-pad' })
   private rows = h('div', { class: 'll-rows' })
   private frame = 0
-  constructor(readonly host: HTMLElement, private high: number, private count: () => number, private draw: (i: number) => HTMLElement) {
+  constructor(readonly host: HTMLElement, public high: number, private count: () => number, private draw: (i: number) => HTMLElement) {
     this.pad.append(this.rows)
     host.append(this.pad)
     this.sure()

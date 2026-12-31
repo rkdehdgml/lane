@@ -205,7 +205,7 @@ test('run on server, state, projects while it runs, stop', async () => {
   expect(([...document.querySelectorAll('.sv-tools button')] as HTMLButtonElement[]).map(b => [b.title.split('\n')[0], b.disabled])).toEqual([['Start the server in debug mode (Ctrl+Alt+D)', true], ['Start the server (Ctrl+Alt+R)', true], ['Start the server in profile mode', true], ['Stop the server (Ctrl+Alt+S)', false], ['Publish to the server (Ctrl+Alt+P)', false]])
   // Into the running server, with what Java knows of the project.
   x.s.addRemove(s); await press('.sv-steps button', 'Add All >>'); await press('footer button', 'Finish'); await wait(20)
-  expect(x.plans[1]!.running).toBe(true); expect(x.plans[1]!.plan.modules[1]).toEqual({ path: '/shop', webapp: ROOT + '\\shop\\web', classes: ['C:\\p\\shop\\classes'], jars: ['C:\\m\\junit-jupiter-api-5.jar'], reload: true })
+  expect(x.plans[1]!.running).toBe(true); expect(x.plans[1]!.plan.modules[1]).toEqual({ path: '/shop', webapp: ROOT + '\\shop\\web', classes: ['C:\\p\\shop\\classes'], jars: ['C:\\m\\junit-jupiter-api-5.jar'], reload: true, external: false })
   s.direct = true
   // Projects served from where they stand need no publishing; copied ones do, by themselves.
   x.s.saved(ROOT + '\\shop\\web\\a.jsp'); expect(x.c.sync(s)).toBe('Synchronized'); s.direct = false; s.interval = 0; x.s.saved(ROOT + '\\shop\\web\\a.jsp'); expect(x.c.sync(s)).toBe('Republish'); await wait(30); expect(x.c.sync(s)).toBe('Synchronized'); expect(x.plans.length).toBe(3)
@@ -235,9 +235,9 @@ test('the settings of a server', async () => {
   const custom = [...document.querySelectorAll<HTMLInputElement>('.page input[type=radio]')][2]!; custom.checked = true; custom.dispatchEvent(new Event('change')); await wait(5); expect(s.location).toBe('custom'); await fill('Server path', 'D:\\s'); expect(s.custom).toBe('D:\\s')
   x.yes.mockResolvedValueOnce(false); const install = [...document.querySelectorAll<HTMLInputElement>('.page input[type=radio]')][1]!; install.dispatchEvent(new Event('change')); await wait(5); expect(s.location).toBe('custom')
   await press('.link', 'server.xml'); expect(x.went.at(-1)).toBe(`C:\\d\\${s.id}\\server.xml:1`)
-  await press('.sv-tabs button', 'Modules'); await press('.sv-steps button', 'Add External'); await fill('Path', '/a b'); expect(button('OK').disabled).toBe(true); await fill('Path', 'ext'); await press('footer button', 'OK')
-  expect(s.modules.map(m => [m.path, m.external])).toEqual([['/ext', true]]); expect(has('.sv-table', '/ext')).toBe(true)
-  await press('.sv-steps button', 'Edit…'); await fill('Path', '/'); await press('footer button', 'OK'); expect(s.modules[0]!.path).toBe('/'); await press('.sv-steps button', 'Remove'); expect(s.modules).toEqual([])
+  await press('.sv-tabs button', 'Modules'); await press('.sv-steps button', 'Add External'); expect(button('OK').disabled).toBe(true); await fill('Document base', 'D:\\files\\upload\\'); expect(($('.dialog [aria-label="Path"]') as HTMLInputElement).value).toBe('/upload'); await fill('Path', '/a b'); expect(button('OK').disabled).toBe(true); await fill('Path', 'ext'); await press('footer button', 'OK')
+  expect(s.modules.map(m => [m.path, m.dir, m.external])).toEqual([['/ext', 'D:\\files\\upload', true]]); expect(has('.sv-table', '/ext')).toBe(true)
+  await press('.sv-steps button', 'Edit…'); await fill('Path', '/'); await fill('Document base', 'D:\\other'); await press('footer button', 'OK'); expect([s.modules[0]!.path, s.modules[0]!.dir]).toEqual(['/', 'D:\\other']); await press('.sv-steps button', 'Remove'); expect(s.modules).toEqual([])
   await press('.sv-steps button', 'Add Web'); expect($('.dialog h2').textContent).toBe('Add and Remove'); await press('footer button', 'Cancel')
 })
 test('run configurations: asked before what was written is lost; cancel stays', async () => {

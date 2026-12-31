@@ -111,11 +111,12 @@ fn update_with_a_conflict_and_mark_resolved() {
 fn history() {
     let (_t, d) = copy();
     answer(&d, "log", "<log><logentry revision=\"12\"><author>kim</author><date>2026-12-01T01:02:03.000000Z</date><paths><path action=\"M\" kind=\"file\">/trunk/src/a.txt</path><path action=\"A\" kind=\"file\" copyfrom-path=\"/trunk/old.txt\" copyfrom-rev=\"3\">/trunk/b.txt</path></paths><msg>고침 &lt;중요&gt;\n둘째 줄</msg></logentry></log>");
-    let l = svn::log(&d, 0, 50).unwrap();
+    let l = svn::log(&d, "", 0, 50).unwrap();
     assert_eq!((l[0].revision, l[0].author.as_str(), l[0].title.as_str(), l[0].path.as_str()), (12, "kim", "고침 <중요>", "/trunk"));
     assert_eq!(l[0].files[1], Change { path: "/trunk/b.txt".into(), old: "/trunk/old.txt".into(), kind: "added".into() });
     assert!(calls(&d)[0].contains("HEAD:1"));
-    svn::log(&d, 11, 50).unwrap(); assert!(calls(&d)[1].contains("11:1"));
+    svn::log(&d, "", 11, 50).unwrap(); assert!(calls(&d)[1].contains("11:1"));
+    assert_eq!(l[0].message, "고침 <중요>\n둘째 줄");
     answer(&d, "cat", "text\n");
     svn::revision_diff(&d, 12, "/trunk/src/a.txt", "", "modified").unwrap();
     let c = calls(&d); assert!(c[2].ends_with("/trunk/src/a.txt@11") && c[3].ends_with("/trunk/src/a.txt@12"), "{c:?}");
@@ -184,7 +185,7 @@ fn a_merge_in_git_taken_side_by_side() {
     git::create_branch(d, "develop").unwrap(); put("pic.bin", b"\0theirs"); put("easy.txt", b"new"); fs::remove_file(d.join("gone.txt")).unwrap(); all(&["pic.bin", "gone.txt", "easy.txt"], "theirs");
     git::switch(d, "main").unwrap(); put("pic.bin", b"\0mine"); put("gone.txt", b"changed"); all(&["pic.bin", "gone.txt"], "mine");
     // The first commit lies as near to one branch as to the other.
-    assert_eq!(git::log(d, 0, 9).unwrap()[0].branch, "main");
+    assert_eq!(git::log(d, "", 0, 9).unwrap()[0].branch, "main");
     assert!(git::merge(d, "develop").unwrap());
     assert_eq!(git::merged(d).unwrap(), ["easy.txt"]);
     assert!(git::conflict(d, "pic.bin").unwrap().note.contains("텍스트가 아닌"));
@@ -192,7 +193,7 @@ fn a_merge_in_git_taken_side_by_side() {
     assert!(git::take(d, "easy.txt", true).unwrap_err().contains("충돌한 파일이 아닙니다") && git::take(d, "../x", true).is_err());
     assert_eq!((fs::read(d.join("pic.bin")).unwrap(), d.join("gone.txt").exists()), (b"\0theirs".to_vec(), false));
     git::merge_finish(d).unwrap();
-    let l = git::log(d, 0, 9).unwrap(); assert_eq!((l.len(), l.iter().find(|c| c.title == "theirs").unwrap().branch.as_str()), (4, "develop"));
+    let l = git::log(d, "", 0, 9).unwrap(); assert_eq!((l.len(), l.iter().find(|c| c.title == "theirs").unwrap().branch.as_str()), (4, "develop"));
 }
 #[test]
 fn a_command_that_hangs_can_be_stopped() {

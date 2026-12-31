@@ -36,7 +36,7 @@ pub struct Status {
 }
 #[derive(Serialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Commit { pub id: String, pub short: String, pub author: String, /** ISO 8601 */ pub date: String, pub title: String, /** the local branch it lies nearest to, or "" */ pub branch: String }
+pub struct Commit { pub id: String, pub short: String, pub author: String, /** ISO 8601 */ pub date: String, pub title: String, /** the local branch it lies nearest to, or "" */ pub branch: String, /** in the history of one file: its name then */ pub path: String }
 #[derive(Serialize, Debug, Clone, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Sides { pub old: String, pub new: String, /** why there is no text to compare, or "" */ pub note: String }
@@ -184,19 +184,22 @@ pub fn diff(dir: &Path, path: &str, old: &str) -> Result<Sides> {
     Ok(sides(side(blob(&top, "HEAD", if old.is_empty() { path } else { old })?), side(disk)))
 }
 
-/// Commits that touch `dir`, newest first.
-pub fn log(dir: &Path, skip: usize, max: usize) -> Result<Vec<Commit>> {
-    need_top(dir)?;
+/// Commits that touch `dir`, or one file or folder by its path from the top of the repository, newest first.
+pub fn log(dir: &Path, path: &str, skip: usize, max: usize) -> Result<Vec<Commit>> {
+    let top = need_top(dir)?;
     if !git(dir, &["rev-parse", "--verify", "--quiet", "HEAD"], None)?.ok { return Ok(vec![]) }
     let skip_n = skip;
     let (skip, max) = (format!("--skip={skip}"), format!("--max-count={max}"));
-    let mut args = vec!["log", "-z", &skip, &max, "--no-show-signature", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%s"];
+    let mut args = vec!["--literal-pathspecs", "log", "-z", &skip, &max, "--no-show-signature", "--format=%x1e%H%x1f%h%x1f%an%x1f%aI%x1f%s%x1f"];
     // Naming a folder leaves out every branch and merge that changed nothing in the end; the whole repository shows them all.
-    if !must(dir, "저장소를 확인하", &["rev-parse", "--show-prefix"], None)?.trim_ascii().is_empty() { args.extend(["--", "."]) }
-    let out = must(dir, "이력을 읽", &args, None)?;
-    let mut all: Vec<Commit> = String::from_utf8_lossy(&out).split('\0').filter_map(|l| {
-        let mut p = l.trim_start_matches('\n').splitn(5, '\x1f').map(String::from);
-        Some(Commit { id: p.next().filter(|s| !s.is_empty())?, short: p.next()?, author: p.next()?, date: p.next()?, title: p.next()?, branch: String::new() })
+    // `--follow` takes names from the top only.
+    let at = if path.is_empty() { dir } else { &*top };
+    if !path.is_empty() { if !inside(&top, path)?.is_dir() { args.extend(["--follow", "--name-only"]) } args.extend(["--", path]) }
+    else if !must(dir, "저장소를 확인하", &["rev-parse", "--show-prefix"], None)?.trim_ascii().is_empty() { args.extend(["--", "."]) }
+    let out = must(at, "이력을 읽", &args, None)?;
+    let mut all: Vec<Commit> = String::from_utf8_lossy(&out).split('\x1e').filter_map(|l| {
+        let mut p = l.splitn(6, '\x1f').map(String::from);
+        Some(Commit { id: p.next().filter(|s| !s.is_empty())?, short: p.next()?, author: p.next()?, date: p.next()?, title: p.next()?, branch: String::new(), path: p.next()?.trim_matches(['\0', '\n']).split('\0').next().unwrap_or_default().into() })
     }).collect();
     // Git keeps no branch with a commit. The nearest one is a help only, so its absence is no error.
     let near: Vec<&str> = ["name-rev", "--name-only", "--refs=refs/heads/*"].into_iter().chain(all.iter().map(|c| c.id.as_str())).collect();
